@@ -12,8 +12,9 @@ Gedruckt wird aus der Oberfläche in der Seitenleiste, über die REST-API, über
 ## Einrichtung
 
 1. Drucker einschalten. Koppeln ist **nicht** nötig.
-2. Add-on starten. Ohne eingetragene MAC sucht es einen Drucker namens „JD-…“ in Reichweite.
-3. In der Seitenleiste **Etiketten** öffnen und **Testetikett** drücken. Der Rahmen sollte rundum etwa 2 mm vom Rand liegen, sonst den Versatz anpassen (siehe unten).
+2. Add-on starten. Ohne eingetragene MAC sucht es einen Drucker namens „JD-…“ oder „JADENS…“ in Reichweite (ersatzweise ein Gerät mit Bluetooth-Geräteklasse „Drucker“). Den RFCOMM-Kanal erfragt es beim Drucker selbst.
+3. In der Seitenleiste **Etiketten** öffnen und **Testetikett** drücken. Der Rahmen sollte rundum etwa 2 mm vom Rand liegen, sonst den Versatz anpassen (siehe unten). Jeder Drucker sitzt etwas anders: Am JD-668BT des Autors passen −1 mm waagrecht und +1 mm senkrecht.
+4. **Kommt das Testetikett leer heraus**, versteht der Drucker den komprimierten Bildmodus nicht. Dann die Option **Bildkompression** auf `none` stellen. Das ist langsamer (~25 s pro Etikett), entspricht aber dem TSPL-Standard.
 
 Voraussetzung: Der Bluetooth-Adapter des HA-Rechners muss **klassisches Bluetooth** (BR/EDR) können. Der Drucker druckt über den seriellen Bluetooth-Port (SPP), nicht über BLE. Bluetooth-Proxys (ESPHome, Shelly) können das nicht.
 
@@ -90,14 +91,16 @@ Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen
 | Option | Standard | Bedeutung |
 |---|---|---|
 | `mac` | leer | Bluetooth-Adresse (die klassische, nicht die „_BLE“-Adresse). Leer = automatisch suchen |
+| `channel` | leer | RFCOMM-Kanal; leer/0 = beim Drucker erfragen (SDP) |
 | `density` | 6 | Druckdichte 0–15. Ab 7 zerlaufen Barcodes |
 | `speed` | 3 | Geschwindigkeit 1–6 |
-| `offset_x_mm` | −1 | Versatz waagrecht, negativ = nach links |
-| `offset_y_mm` | 1 | Versatz senkrecht, positiv = nach unten |
+| `offset_x_mm` | 0 | Versatz waagrecht, negativ = nach links (JD-668BT des Autors: −1) |
+| `offset_y_mm` | 0 | Versatz senkrecht, positiv = nach unten (JD-668BT des Autors: +1) |
 | `label_width_mm` / `label_height_mm` | 100 / 150 | Etikettengröße |
 | `gap_mm` | 2 | Abstand zwischen den Etiketten |
 | `margin_mm` | 3 | freier Rand beim Einpassen |
 | `profile` | auto | Standard-Profil (siehe oben) |
+| `compression` | zlib | Bildkompression; `none` für Drucker ohne zlib-Modus (leere Etiketten) |
 | `redraw_codes` | an | 2D-Codes neu zeichnen |
 | `raw9100` | an | Druck über Port 9100 |
 | `status_interval` | 60 | Statusabfrage in Sekunden, 0 = nur beim Drucken |
@@ -125,11 +128,11 @@ Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; d
 ## Protokollnotizen
 
 Alles am JD-668BT gemessen:
-- **Bluetooth:** klassisches SPP auf **RFCOMM-Kanal 2**, Koppeln nicht nötig. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
+- **Bluetooth:** klassisches SPP auf **RFCOMM-Kanal 2**, Koppeln nicht nötig. Das Add-on erfragt den Kanal per SDP. Dabei zählt die Dienstklasse „Serial Port“, denn der JD-668BT hat einen zweiten Dienst „WeChat“ (Kanal 23), der nur im Profil „Serial Port“ nennt. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
 - **Sprache:** TSPL. `SIZE 100 mm,150 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0` (das Etikett kommt lesbar heraus).
 - **Status:** `ESC !?` liefert ein Statusbyte: 0x00 bereit, 0x20 druckt, 0x01 Klappe, 0x02 Stau, 0x04 Papier.
 - **Bestätigung:** Nach `PRINT` antwortet der Drucker mit `ENDRECEIVE`.
-- **Durchsatz:** Bluetooth schafft nur ~5 KB/s. Unkomprimiert braucht ein volles 4×6-Etikett 120 KB (~27 s). Deshalb wird **komprimiert**: `BITMAP x,y,Breite,Höhe,3,<Länge>,<zlib-Daten>`, ~8 KB, ~5 s. In diesem Modus bedeutet Bit 1 = schwarz. LZO, rohes deflate und gzip werden vom Drucker angenommen, zeichnen aber nichts.
+- **Durchsatz:** Bluetooth schafft nur ~5 KB/s. Unkomprimiert braucht ein volles 4×6-Etikett 120 KB (~27 s). Deshalb wird **komprimiert**: `BITMAP x,y,Breite,Höhe,3,<Länge>,<zlib-Daten>`, ~8 KB, ~5 s. In diesem Modus bedeutet Bit 1 = schwarz. LZO, rohes deflate und gzip werden vom Drucker angenommen, zeichnen aber nichts. Mit `compression: none` wird stattdessen der Standard-Modus 0 gesendet (Bit 1 = weiß).
 
 ## Bekannte Eigenheiten
 

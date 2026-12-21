@@ -1,5 +1,14 @@
 # Changelog
 
+## 1.0.1
+
+Damit das Add-on auch mit anderen JADENS-Druckern und ohne Handarbeit läuft:
+
+- **Kanal wird beim Drucker erfragt (SDP).** Es ist nicht mehr fest Kanal 2. Andere Modelle oder Firmwares können einen anderen Kanal nutzen. Der zusätzliche „WeChat“-Dienst des JD-668BT wird dabei richtig übergangen.
+- **Neue Option „Bildkompression“ (`zlib`/`none`).** Kommen bei einem anderen Modell leere Etiketten heraus, druckt `none` unkomprimiert. Das ist langsamer, entspricht aber dem TSPL-Standard.
+- **Breitere Druckersuche:** Namen „JD-…“ oder „JADENS…“, ersatzweise jedes Gerät mit Bluetooth-Geräteklasse Drucker und serieller Schnittstelle.
+- **Versatz standardmäßig 0/0.** Die bisherigen −1/+1 mm galten nur für den Drucker des Autors. Bestehende Einstellungen bleiben erhalten.
+
 ## 1.0.0
 
 Erste Version.

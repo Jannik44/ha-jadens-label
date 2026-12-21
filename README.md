@@ -4,7 +4,7 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.0.0-blue)
+![Version](https://img.shields.io/badge/version-1.0.1-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
@@ -54,7 +54,8 @@
    *Settings → Add-ons → Add-on Store → ⋮ → Repositories* →
    enter `https://github.com/Jannik44/ha-jadens-label`
 2. Install **JADENS Etikettendrucker** *(built on your HA device the first time – takes a few minutes)*
-3. Switch on the printer and hit **Start** – it is found automatically, or enter its MAC address
+3. Switch on the printer and hit **Start** – it is found automatically (name `JD-…`/`JADENS…` or Bluetooth class *printer*; the RFCOMM channel is looked up via SDP), or enter its MAC address
+4. Print a **test label** and adjust `offset_x_mm`/`offset_y_mm` until its frame sits 2 mm from every edge. If the label comes out **blank**, your model doesn't understand the compressed bitmap mode – set `compression: none`
 
 > ⚠️ The add-on needs a Bluetooth adapter **with Classic Bluetooth (BR/EDR)** in the Home Assistant host. The printer prints over Classic SPP; ESPHome/Shelly Bluetooth proxies only do BLE and can't be used.
 
@@ -95,13 +96,15 @@ data:
 mac: ""                 # empty = find a "JD-…" printer automatically
 density: 6              # 0–15, 5–6 is right for the JD-668BT
 speed: 3                # 1–6
-offset_x_mm: -1         # calibration (negative = left)
-offset_y_mm: 1          # calibration (positive = down)
+offset_x_mm: 0          # calibration (negative = left), -1 on the author's JD-668BT
+offset_y_mm: 0          # calibration (positive = down), +1 on the author's JD-668BT
 label_width_mm: 100
 label_height_mm: 150
 gap_mm: 2
 margin_mm: 3            # free margin when fitting a document
 profile: auto           # auto | fit | actual | crop
+compression: zlib       # zlib (fast) | none (standard TSPL, for models without zlib)
+# channel: 0            # RFCOMM channel, 0/empty = ask the printer (SDP)
 redraw_codes: true      # redraw Data Matrix / QR codes with whole dots
 raw9100: true           # network printing on port 9100
 status_interval: 60     # seconds, 0 = only while printing
@@ -120,7 +123,7 @@ phone / PC / HA ──► web UI · REST · port 9100 · notify
           TSPL + zlib-compressed BITMAP ─► Bluetooth RFCOMM ─► printer
 ```
 
-The printer speaks **TSPL** on RFCOMM channel 2. Its Bluetooth link only manages ~5 KB/s, so images are sent as `BITMAP x,y,w,h,3,<len>,<zlib data>` – an undocumented compressed mode (bit 1 = black) found by testing; LZO, raw deflate and gzip are parsed but draw nothing. After `PRINT` the printer answers `ENDRECEIVE`; `ESC !?` returns the status byte.
+The printer speaks **TSPL** on RFCOMM channel 2 (looked up via SDP – the JD-668BT also has a "WeChat" service on channel 23 that mentions Serial Port only in its profile). Its Bluetooth link only manages ~5 KB/s, so images are sent as `BITMAP x,y,w,h,3,<len>,<zlib data>` – an undocumented compressed mode (bit 1 = black) found by testing; LZO, raw deflate and gzip are parsed but draw nothing. After `PRINT` the printer answers `ENDRECEIVE`; `ESC !?` returns the status byte.
 
 ## 🧪 Tested with
 

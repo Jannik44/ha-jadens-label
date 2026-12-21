@@ -30,6 +30,7 @@ type Options struct {
 	GapMM          float64 `json:"gap_mm"`
 	MarginMM       float64 `json:"margin_mm"`
 	Profile        string  `json:"profile"`
+	Compression    string  `json:"compression"`
 	RedrawCodes    *bool   `json:"redraw_codes"`
 	Raw9100        *bool   `json:"raw9100"`
 	StatusInterval *int    `json:"status_interval"`
@@ -43,10 +44,11 @@ type Options struct {
 func boolPtr(b bool) *bool { return &b }
 func intPtr(i int) *int    { return &i }
 
-// defaultOptions: am echten Drucker ermittelt (Dichte 6, Versatz 1 mm links / 1 mm runter).
+// defaultOptions: Dichte 6 am JD-668BT ermittelt. Kanal 0 = per SDP suchen.
+// Den Versatz muss jeder Drucker selbst bekommen (Testetikett), deshalb 0/0.
 func defaultOptions() Options {
-	return Options{Channel: 2, Density: 6, Speed: 3, OffsetXmm: -1, OffsetYmm: 1,
-		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto,
+	return Options{Channel: 0, Density: 6, Speed: 3, OffsetXmm: 0, OffsetYmm: 0,
+		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib",
 		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883}
 }
 
@@ -63,8 +65,8 @@ func loadOptions(path string) Options {
 		}
 	}
 	d := defaultOptions()
-	if o.Channel == 0 {
-		o.Channel = d.Channel
+	if o.Compression != "none" {
+		o.Compression = "zlib"
 	}
 	if o.WidthMM <= 0 || o.HeightMM <= 0 {
 		o.WidthMM, o.HeightMM = d.WidthMM, d.HeightMM
@@ -110,7 +112,8 @@ func main() {
 	st := openStore(*statePath, Settings{Density: o.Density, Speed: o.Speed, Profile: o.Profile})
 	labelCfg := func() LabelConfig {
 		s := st.settings()
-		return LabelConfig{WidthMM: o.WidthMM, HeightMM: o.HeightMM, GapMM: o.GapMM, Density: s.Density, Speed: s.Speed}
+		return LabelConfig{WidthMM: o.WidthMM, HeightMM: o.HeightMM, GapMM: o.GapMM, Density: s.Density, Speed: s.Speed,
+			NoCompression: o.Compression == "none"}
 	}
 	layout := func() Layout {
 		w, h := labelCfg().Dots()
@@ -133,8 +136,8 @@ func main() {
 	default:
 		tr = &autoTransport{channel: o.Channel, debug: o.Debug}
 	}
-	log.Printf("Drucker: %s · Etikett %s×%s mm, Abstand %s mm · Dichte %d, Geschwindigkeit %d · Versatz %+.1f/%+.1f mm",
-		tr.Name(), mm(o.WidthMM), mm(o.HeightMM), mm(o.GapMM), st.settings().Density, st.settings().Speed, o.OffsetXmm, o.OffsetYmm)
+	log.Printf("Drucker: %s · Etikett %s×%s mm, Abstand %s mm · Dichte %d, Geschwindigkeit %d · Versatz %+.1f/%+.1f mm · Kompression %s",
+		tr.Name(), mm(o.WidthMM), mm(o.HeightMM), mm(o.GapMM), st.settings().Density, st.settings().Speed, o.OffsetXmm, o.OffsetYmm, o.Compression)
 
 	q := newQueue(tr, st, labelCfg)
 

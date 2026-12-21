@@ -16,9 +16,17 @@ const sppUUID = "00001101-0000-1000-8000-00805f9b34fb"
 
 type foundPrinter struct{ MAC, Name string }
 
+// isJadensName: „JD-…“ oder „JADENS…“, aber nicht der BLE-Zwilling „…_BLE“.
 func isJadensName(n string) bool {
-	return strings.HasPrefix(strings.ToUpper(n), "JD-") && !strings.HasSuffix(strings.ToUpper(n), "_BLE")
+	u := strings.ToUpper(strings.TrimSpace(n))
+	if strings.HasSuffix(u, "_BLE") || strings.HasSuffix(u, "-BLE") {
+		return false
+	}
+	return strings.HasPrefix(u, "JD-") || strings.HasPrefix(u, "JD_") || strings.Contains(u, "JADENS")
 }
+
+// isPrinterClass: Bluetooth-Geräteklasse „Imaging / Printer“ (Hauptklasse 6, Bit 7).
+func isPrinterClass(c uint32) bool { return (c>>8)&0x1f == 6 && c&0x80 != 0 }
 
 // knownPrinters liest die BlueZ bereits bekannten Geräte.
 func knownPrinters(conn *dbus.Conn) ([]foundPrinter, []dbus.ObjectPath, error) {
@@ -47,7 +55,12 @@ func knownPrinters(conn *dbus.Conn) ([]foundPrinter, []dbus.ObjectPath, error) {
 		for _, u := range uuids {
 			hasSPP = hasSPP || strings.EqualFold(u, sppUUID)
 		}
-		if isJadensName(name) && (hasSPP || len(uuids) == 0) {
+		class, _ := dev["Class"].Value().(uint32)
+		byName := isJadensName(name) && (hasSPP || len(uuids) == 0)
+		byClass := hasSPP && isPrinterClass(class) && !strings.HasSuffix(strings.ToUpper(name), "_BLE")
+		if byName {
+			out = append([]foundPrinter{{MAC: addr, Name: name}}, out...) // JADENS-Namen zuerst
+		} else if byClass {
 			out = append(out, foundPrinter{MAC: addr, Name: name})
 		}
 	}
@@ -84,7 +97,7 @@ func discoverPrinter() (foundPrinter, error) {
 		return foundPrinter{}, err
 	}
 	if len(found) == 0 {
-		return foundPrinter{}, errors.New("kein JADENS-Drucker gefunden (eingeschaltet und in Reichweite?)")
+		return foundPrinter{}, errors.New("kein JADENS-Drucker gefunden (eingeschaltet und in Reichweite? Sonst MAC in den Optionen eintragen)")
 	}
 	return found[0], nil
 }

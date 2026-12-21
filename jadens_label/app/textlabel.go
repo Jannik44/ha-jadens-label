@@ -234,8 +234,12 @@ func wrap(face font.Face, text string, w int) []string {
 
 // TestLabel: Rahmen 2 mm vom Rand (zum Prüfen der Kalibrierung) plus Einstellungen.
 func TestLabel(lay Layout, cfg LabelConfig, offXmm, offYmm float64) (*Page, error) {
-	msg := fmt.Sprintf("# JADENS Testetikett\n%s\n---\nDichte %d · Geschwindigkeit %d\nVersatz %+.1f mm / %+.1f mm\nEtikett %s × %s mm, Abstand %s mm\n\nDer Rahmen sollte rundum 2 mm vom Rand liegen.\n\nQR: Testetikett JADENS %s",
-		time.Now().Format("02.01.2006 15:04"), cfg.Density, cfg.Speed, offXmm, offYmm,
+	comp := "zlib"
+	if cfg.NoCompression {
+		comp = "aus"
+	}
+	msg := fmt.Sprintf("# JADENS Testetikett\n%s\n---\nDichte %d · Geschwindigkeit %d\nVersatz %+.1f mm / %+.1f mm · Kompression %s\nEtikett %s × %s mm, Abstand %s mm\n\nDer Rahmen sollte rundum 2 mm vom Rand liegen.\n\nQR: Testetikett JADENS %s",
+		time.Now().Format("02.01.2006 15:04"), cfg.Density, cfg.Speed, offXmm, offYmm, comp,
 		mm(cfg.WidthMM), mm(cfg.HeightMM), mm(cfg.GapMM), time.Now().Format("2006-01-02T15:04:05"))
 	l := lay
 	l.Margin = max(lay.Margin, 40) // 5 mm, damit der Text nicht am Rahmen klebt

@@ -4,7 +4,7 @@ configuration:
     description: Classic Bluetooth address (not the "_BLE" one). Leave empty to find a "JD-…" printer automatically
   channel:
     name: RFCOMM channel (optional)
-    description: Serial Bluetooth channel of the printer, 2 on the JD-668BT/268BT
+    description: Empty or 0 = ask the printer (SDP). 2 on the JD-668BT/268BT
   density:
     name: Print density
     description: 0–15. 5–6 is right for the JD-668BT, higher values make barcodes bleed
@@ -28,6 +28,9 @@ configuration:
   profile:
     name: Default profile
     description: auto = print label-sized pages whole, otherwise (e.g. A4 shipping sheet) crop to the content · fit · actual · crop
+  compression:
+    name: Image compression
+    description: zlib = fast (~5 s per label, tested on the JD-668BT). If labels come out blank, set to "none" (~25 s per label)
   redraw_codes:
     name: Redraw 2D codes
     description: Redraw Data Matrix and QR codes with whole printer dots after scaling (much easier to scan); every code is verified afterwards

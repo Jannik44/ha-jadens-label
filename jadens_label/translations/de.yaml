@@ -4,7 +4,7 @@ configuration:
     description: Bluetooth-Adresse (klassisch, nicht die „_BLE“-Adresse). Leer lassen, um einen „JD-…“-Drucker automatisch zu suchen
   channel:
     name: RFCOMM-Kanal (optional)
-    description: Serieller Bluetooth-Kanal des Druckers, beim JD-668BT/268BT ist es 2
+    description: Leer oder 0 = automatisch beim Drucker erfragen (SDP). Beim JD-668BT/268BT ist es 2
   density:
     name: Druckdichte
     description: 0–15. Am JD-668BT sind 5–6 richtig, höhere Werte lassen Barcodes zerlaufen. In Home Assistant auch über „Druckdichte“ änderbar
@@ -13,10 +13,10 @@ configuration:
     description: 1–6. Langsamer druckt sauberer
   offset_x_mm:
     name: Versatz waagrecht (mm)
-    description: Negativ = nach links. Mit dem Testetikett prüfen, ob der Rahmen rundum 2 mm vom Rand liegt
+    description: Negativ = nach links. Testetikett drucken und so einstellen, dass der Rahmen rundum 2 mm vom Rand liegt (am JD-668BT des Autors −1)
   offset_y_mm:
     name: Versatz senkrecht (mm)
-    description: Positiv = nach unten
+    description: Positiv = nach unten (am JD-668BT des Autors +1)
   label_width_mm:
     name: Etikettenbreite (mm)
   label_height_mm:
@@ -29,6 +29,9 @@ configuration:
   profile:
     name: Standard-Profil
     description: auto = Seite in Etikettengröße ganz drucken, sonst (z. B. A4-Versandschein) den Inhalt ausschneiden · fit = ganze Seite einpassen · actual = Originalgröße · crop = immer Inhalt ausschneiden
+  compression:
+    name: Bildkompression
+    description: zlib = schnell (~5 s pro Etikett, am JD-668BT getestet). Kommen Etiketten leer aus dem Drucker, auf „none“ stellen – unkomprimiert dauert ein Etikett ~25 s
   redraw_codes:
     name: 2D-Codes neu zeichnen
     description: Datamatrix- und QR-Codes nach dem Verkleinern mit ganzzahligen Druckpunkten neu zeichnen (deutlich besser scanbar). Jeder Code wird danach gegengeprüft

@@ -14,6 +14,7 @@ const dotsPerMM = 8
 type LabelConfig struct {
 	WidthMM, HeightMM, GapMM float64
 	Density, Speed           int
+	NoCompression            bool // Modus 0 (unkomprimiert) für Drucker ohne zlib-Modus
 }
 
 func (c LabelConfig) Dots() (w, h int) {
@@ -45,6 +46,18 @@ func bitmapCommand(x, y int, m *Mono) []byte {
 	return b.Bytes()
 }
 
+// bitmapCommandRaw erzeugt einen unkomprimierten BITMAP-Befehl (Modus 0, TSPL-Standard).
+// Hier gilt die Standard-Bedeutung: Bit 1 = weiß, deshalb wird invertiert.
+func bitmapCommandRaw(x, y int, m *Mono) []byte {
+	var b bytes.Buffer
+	fmt.Fprintf(&b, "BITMAP %d,%d,%d,%d,0,", x, y, m.Stride, m.H)
+	for _, v := range m.Bits {
+		b.WriteByte(^v)
+	}
+	b.WriteString("\r\n")
+	return b.Bytes()
+}
+
 // BuildJob baut einen vollständigen Druckauftrag für eine Etikettenseite.
 func BuildJob(c LabelConfig, page *Mono, copies int) []byte {
 	if copies < 1 {
@@ -52,7 +65,11 @@ func BuildJob(c LabelConfig, page *Mono, copies int) []byte {
 	}
 	var b bytes.Buffer
 	b.Write(tsplHeader(c))
-	b.Write(bitmapCommand(0, 0, page))
+	if c.NoCompression {
+		b.Write(bitmapCommandRaw(0, 0, page))
+	} else {
+		b.Write(bitmapCommand(0, 0, page))
+	}
 	fmt.Fprintf(&b, "PRINT 1,%d\r\n", copies)
 	return b.Bytes()
 }

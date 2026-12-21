@@ -47,7 +47,8 @@ type rfcommPrinter struct {
 	mu        sync.Mutex
 	fd        int
 	lastUse   time.Time
-	needFlush int // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
+	needFlush int  // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
+	fallback  bool // Kanal 2 ist nur geraten (SDP fehlgeschlagen) – beim nächsten Fehler neu suchen
 	timer     *time.Timer
 }
 
@@ -55,7 +56,29 @@ func newRFCOMM(mac string, channel int, debug bool) *rfcommPrinter {
 	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, debug: debug, fd: -1, idle: 15 * time.Second}
 }
 
-func (p *rfcommPrinter) Name() string { return fmt.Sprintf("Bluetooth %s Kanal %d", p.mac, p.channel) }
+func (p *rfcommPrinter) Name() string {
+	if p.channel == 0 {
+		return fmt.Sprintf("Bluetooth %s (Kanal automatisch)", p.mac)
+	}
+	return fmt.Sprintf("Bluetooth %s Kanal %d", p.mac, p.channel)
+}
+
+// resolveChannel ermittelt den RFCOMM-Kanal per SDP, falls keiner eingestellt ist.
+// Klappt das nicht, wird Kanal 2 versucht (JD-668BT/268BT).
+func (p *rfcommPrinter) resolveChannel() {
+	if p.channel != 0 {
+		return
+	}
+	ch, err := lookupSerialChannel(p.mac)
+	if err != nil {
+		log.Printf("Bluetooth: Kanalsuche per SDP fehlgeschlagen (%v) – versuche Kanal 2", err)
+		p.fallback = true
+		ch = 2
+	} else {
+		log.Printf("Bluetooth: serielle Schnittstelle auf RFCOMM-Kanal %d (per SDP)", ch)
+	}
+	p.channel = ch
+}
 
 func parseMAC(s string) ([6]byte, error) {
 	var a [6]byte
@@ -82,6 +105,7 @@ func (p *rfcommPrinter) connect() error {
 	if err != nil {
 		return err
 	}
+	p.resolveChannel()
 	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.BTPROTO_RFCOMM)
 	if err != nil {
 		return fmt.Errorf("Bluetooth-Socket: %w (läuft das Add-on mit host_network?)", err)
@@ -89,6 +113,7 @@ func (p *rfcommPrinter) connect() error {
 	err = unix.Connect(fd, &unix.SockaddrRFCOMM{Addr: addr, Channel: uint8(p.channel)})
 	if err != nil && err != unix.EINPROGRESS {
 		unix.Close(fd)
+		p.retryChannel()
 		return fmt.Errorf("Verbindung zu %s: %w", p.mac, err)
 	}
 	if err == unix.EINPROGRESS {
@@ -100,7 +125,8 @@ func (p *rfcommPrinter) connect() error {
 		}
 		if soErr, _ := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR); soErr != 0 {
 			unix.Close(fd)
-			return fmt.Errorf("Verbindung zu %s: %w", p.mac, unix.Errno(soErr))
+			p.retryChannel()
+			return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, p.channel, unix.Errno(soErr))
 		}
 	}
 	// ab hier blockierend mit Zeitlimits
@@ -134,6 +160,13 @@ func (p *rfcommPrinter) flush() {
 	p.drain()
 }
 
+// retryChannel: War der Kanal nur geraten, beim nächsten Versuch wieder per SDP suchen.
+func (p *rfcommPrinter) retryChannel() {
+	if p.fallback {
+		p.channel, p.fallback = 0, false
+	}
+}
+
 func (p *rfcommPrinter) disconnect() {
 	if p.fd >= 0 {
 		unix.Close(p.fd)
@@ -144,7 +177,7 @@ func (p *rfcommPrinter) disconnect() {
 	}
 }
 
-// writeAll schreibt in Blöcken; liefert die Anzahl geschriebener Bytes über p.lastWritten.
+// writeAll schreibt alles in Blöcken.
 func (p *rfcommPrinter) writeAll(b []byte) error {
 	_, err := p.writeCount(b)
 	return err
@@ -318,7 +351,10 @@ func (s *simPrinter) Send(cmd []byte) error {
 	return nil
 }
 
-var reBitmap = regexp.MustCompile(`BITMAP (\d+),(\d+),(\d+),(\d+),3,(\d+),`)
+var (
+	reBitmap  = regexp.MustCompile(`BITMAP (\d+),(\d+),(\d+),(\d+),3,(\d+),`)
+	reBitmap0 = regexp.MustCompile(`BITMAP (\d+),(\d+),(\d+),(\d+),0,`)
+)
 
 func (s *simPrinter) Print(job []byte) error {
 	s.mu.Lock()
@@ -346,6 +382,19 @@ func (s *simPrinter) Print(job []byte) error {
 func decodeJobBitmap(job []byte) (*Mono, error) {
 	loc := reBitmap.FindSubmatchIndex(job)
 	if loc == nil {
+		// unkomprimiert (Modus 0): Bit 1 = weiß
+		if l0 := reBitmap0.FindSubmatchIndex(job); l0 != nil {
+			n := func(i int) int { v, _ := strconv.Atoi(string(job[l0[2*i]:l0[2*i+1]])); return v }
+			wb, h := n(3), n(4)
+			if l0[1]+wb*h > len(job) {
+				return nil, errors.New("BITMAP unvollständig")
+			}
+			m := &Mono{W: wb * 8, H: h, Stride: wb, Bits: make([]byte, wb*h)}
+			for i, b := range job[l0[1] : l0[1]+wb*h] {
+				m.Bits[i] = ^b
+			}
+			return m, nil
+		}
 		return nil, errors.New("kein BITMAP im Auftrag")
 	}
 	num := func(i int) int { n, _ := strconv.Atoi(string(job[loc[2*i]:loc[2*i+1]])); return n }

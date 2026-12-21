@@ -36,6 +36,15 @@ configuration:
     description: Redraw Data Matrix and QR codes with whole printer dots after scaling (much easier to scan); every code is verified afterwards
   raw9100:
     name: Network printing on port 9100
+  ipp:
+    name: Print dialog (IPP/AirPrint)
+    description: Shows up as a network printer – iPhone, Android, Mac, Windows and Linux print without drivers
+  ipp_port:
+    name: IPP port
+  mdns:
+    name: Announce on the network (mDNS/Bonjour)
+  printer_name:
+    name: Printer name
   status_interval:
     name: Status poll (s)
     description: 0 = only while printing

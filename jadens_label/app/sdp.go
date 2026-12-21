@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"errors"
 	"fmt"
+	"strings"
 	"time"
 
 	"golang.org/x/sys/unix"
@@ -104,12 +105,18 @@ func parseDE(b []byte) (dataElement, int, error) {
 	return d, pos + n, nil
 }
 
+// sdpSummary beschreibt alle Dienste fürs Log, z. B. „SerialPort: Kanal 2 (Serial Port)“.
+var sdpSummary func(string)
+
 // serialChannel sucht in den Attributlisten aller Dienste den RFCOMM-Kanal des
 // Dienstes, dessen Klasse „Serial Port“ ist.
 func serialChannel(lists dataElement) (int, error) {
+	found := -1
+	var desc []string
 	for _, rec := range lists.items {
 		var isSerial bool
 		channel := -1
+		name := "?"
 		for i := 0; i+1 < len(rec.items); i += 2 {
 			id, _ := rec.items[i].uint()
 			val := rec.items[i+1]
@@ -119,6 +126,10 @@ func serialChannel(lists dataElement) (int, error) {
 					if v, ok := u.uuid16(); ok && v == uuidSerialPort {
 						isSerial = true
 					}
+				}
+			case 0x0100: // Dienstname
+				if val.typ == 4 {
+					name = strings.TrimRight(string(val.value), "\x00")
 				}
 			case attrProtocols:
 				for _, proto := range val.items {
@@ -132,9 +143,22 @@ func serialChannel(lists dataElement) (int, error) {
 				}
 			}
 		}
-		if isSerial && channel > 0 {
-			return channel, nil
+		kind := "andere Klasse"
+		if isSerial {
+			kind = "Serial Port"
 		}
+		if channel > 0 {
+			desc = append(desc, fmt.Sprintf("%s: Kanal %d (%s)", name, channel, kind))
+		}
+		if isSerial && channel > 0 && found < 0 {
+			found = channel
+		}
+	}
+	if sdpSummary != nil && len(desc) > 0 {
+		sdpSummary(strings.Join(desc, ", "))
+	}
+	if found > 0 {
+		return found, nil
 	}
 	return 0, errors.New("kein Dienst „Serial Port“ mit RFCOMM-Kanal gefunden")
 }
@@ -144,7 +168,7 @@ func sdpRequest(tid uint16, cont []byte) []byte {
 	params := []byte{
 		0x35, 0x03, 0x19, 0x11, 0x01, // Suchmuster: UUID16 0x1101
 		0xff, 0xff, // höchstens 65535 Bytes
-		0x35, 0x05, 0x0a, 0x00, 0x00, 0x00, 0x04, // Attribute 0x0000–0x0004
+		0x35, 0x05, 0x0a, 0x00, 0x00, 0x01, 0x00, // Attribute 0x0000–0x0100 (inkl. Dienstname)
 	}
 	if len(cont) == 0 {
 		params = append(params, 0)

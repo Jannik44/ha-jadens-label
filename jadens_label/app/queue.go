@@ -95,6 +95,8 @@ type Job struct {
 	Notes   []string  `json:"notes,omitempty"`
 	Created time.Time `json:"created"`
 	Seconds float64   `json:"seconds,omitempty"`
+	Started time.Time `json:"-"`
+	Ended   time.Time `json:"-"`
 
 	pages []*Mono
 	raw   []byte
@@ -105,6 +107,7 @@ const (
 	jsPrinting = "druckt"
 	jsDone     = "fertig"
 	jsFailed   = "Fehler"
+	jsCanceled = "abgebrochen"
 )
 
 type Queue struct {
@@ -254,9 +257,13 @@ func (q *Queue) PollStatus() {
 
 func (q *Queue) process(j *Job) {
 	start := time.Now()
+	q.mu.Lock()
+	j.Started = start
+	q.mu.Unlock()
 	err := q.print(j)
 	q.mu.Lock()
 	j.Seconds = time.Since(start).Seconds()
+	j.Ended = time.Now()
 	if err != nil {
 		j.State, j.Error = jsFailed, err.Error()
 	} else {
@@ -298,6 +305,21 @@ func retry(f func() error) error {
 	log.Printf("Neuer Versuch nach Fehler: %v", err)
 	time.Sleep(2 * time.Second)
 	return f()
+}
+
+// Cancel nimmt einen noch wartenden Auftrag aus der Warteschlange.
+func (q *Queue) Cancel(j *Job) bool {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	for i, p := range q.pending {
+		if p == j {
+			q.pending = append(q.pending[:i], q.pending[i+1:]...)
+			j.State, j.pages = jsCanceled, nil
+			log.Printf("Auftrag %d „%s“ abgebrochen", j.ID, j.Name)
+			return true
+		}
+	}
+	return j.State == jsCanceled
 }
 
 // Command sendet einen einfachen Befehl (Vorschub, Kalibrieren) über die Warteschlange hinweg.

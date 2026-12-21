@@ -12,6 +12,7 @@ import (
 	"os"
 	"os/signal"
 	"path/filepath"
+	"strconv"
 	"strings"
 	"syscall"
 	"time"
@@ -34,6 +35,10 @@ type Options struct {
 	RedrawCodes    *bool   `json:"redraw_codes"`
 	Raw9100        *bool   `json:"raw9100"`
 	StatusInterval *int    `json:"status_interval"`
+	IPP            *bool   `json:"ipp"`
+	IPPPort        int     `json:"ipp_port"`
+	MDNS           *bool   `json:"mdns"`
+	PrinterName    string  `json:"printer_name"`
 	MQTTHost       string  `json:"mqtt_host"`
 	MQTTPort       int     `json:"mqtt_port"`
 	MQTTUser       string  `json:"mqtt_user"`
@@ -49,7 +54,8 @@ func intPtr(i int) *int    { return &i }
 func defaultOptions() Options {
 	return Options{Channel: 0, Density: 6, Speed: 3, OffsetXmm: 0, OffsetYmm: 0,
 		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib",
-		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883}
+		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883,
+		IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "JADENS Etikettendrucker"}
 }
 
 func loadOptions(path string) Options {
@@ -80,6 +86,12 @@ func loadOptions(path string) Options {
 	if o.MQTTPort == 0 {
 		o.MQTTPort = 1883
 	}
+	if o.IPPPort == 0 {
+		o.IPPPort = d.IPPPort
+	}
+	if strings.TrimSpace(o.PrinterName) == "" {
+		o.PrinterName = d.PrinterName
+	}
 	return o
 }
 
@@ -97,6 +109,8 @@ func main() {
 	printFile := flag.String("print", "", "Datei drucken und beenden (Test ohne Home Assistant)")
 	profile := flag.String("profile", "", "Profil für -preview/-print (auto, fit, actual, crop)")
 	noHA := flag.Bool("no-ha", false, "Ohne Home Assistant laufen (lokaler Test)")
+	ippAddr := flag.String("ipp", "", "Adresse für den IPP-Druckserver (überschreibt ipp_port), z. B. :8631")
+	noMDNS := flag.Bool("no-mdns", false, "Drucker nicht per mDNS im Netz anmelden")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags)
 
@@ -105,6 +119,7 @@ func main() {
 		o.MAC = strings.ToUpper(*mac)
 	}
 	o.Debug = o.Debug || *debug
+	sdpSummary = func(s string) { log.Printf("Bluetooth: Dienste des Druckers laut SDP: %s", s) }
 	if *profile != "" {
 		o.Profile = *profile
 	}
@@ -266,6 +281,37 @@ func main() {
 			log.Fatalf("HTTP: %v", err)
 		}
 	}()
+
+	if *o.IPP {
+		addr := fmt.Sprintf(":%d", o.IPPPort)
+		if *ippAddr != "" {
+			addr = *ippAddr
+		}
+		webPort := (*listen)[strings.LastIndex(*listen, ":")+1:]
+		seed := o.MAC
+		if seed == "" {
+			seed = o.PrinterName
+		}
+		ipps := newIPPServer(q, layout, labelCfg, o.PrinterName, seed, webPort)
+		go func() {
+			log.Printf("Druckdialog (IPP) auf %s – Adresse ipp://<Home-Assistant>:%s/ipp/print", addr, addr[strings.LastIndex(addr, ":")+1:])
+			if err := http.ListenAndServe(addr, ipps); err != nil {
+				log.Printf("IPP nicht verfügbar: %v", err)
+			}
+		}()
+		if *o.MDNS && !*noMDNS {
+			port := o.IPPPort
+			if *ippAddr != "" {
+				port, _ = strconv.Atoi((*ippAddr)[strings.LastIndex(*ippAddr, ":")+1:])
+			}
+			go func() {
+				time.Sleep(time.Second)
+				if _, err := announceIPP(o.PrinterName, "jadens-label", port, ipps.uuid, "http://jadens-label.local:"+webPort+"/"); err != nil {
+					log.Printf("mDNS: %v – Drucker im Gerät von Hand mit der IPP-Adresse hinzufügen", err)
+				}
+			}()
+		}
+	}
 
 	interval := time.Duration(*o.StatusInterval) * time.Second
 	q.Run(interval)

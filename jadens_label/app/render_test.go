@@ -57,6 +57,18 @@ func TestPlacementRotatesLandscape(t *testing.T) {
 	}
 }
 
+func TestA4UndoCapsDialogEnlargement(t *testing.T) {
+	u := a4Undo(testLayout) // 100×150: A4 wurde mit 0,476 verkleinert
+	if u < 2.1 || u > 2.2 {
+		t.Errorf("a4Undo = %.2f, erwartet ≈2,16", u)
+	}
+	// kleiner Inhalt (Frankierung 47×26 mm auf der Dialogseite) wird nicht beliebig groß
+	_, s := placement(47*8, 26*8, profCropFit, testLayout)
+	if s > u+0.001 {
+		t.Errorf("Vergrößerung %.2f über der Grenze %.2f", s, u)
+	}
+}
+
 func TestLabelLike(t *testing.T) {
 	if !labelLike(283.5, 425.2, testLayout) || !labelLike(288, 432, testLayout) || !labelLike(425, 283, testLayout) {
 		t.Error("100×150 mm / 4×6 Zoll nicht als Etikettenformat erkannt")

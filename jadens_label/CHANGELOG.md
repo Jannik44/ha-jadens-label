@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0
+
+**Drucken aus dem Druckdialog** – von iPhone, Android, Mac, Windows und Linux, ohne Treiber oder App.
+
+- **Netzwerkdrucker:** Das Add-on ist jetzt ein IPP-Everywhere/AirPrint-Drucker. Es meldet sich per mDNS/Bonjour im Netz an, Geräte finden es unter dem Namen „JADENS Etikettendrucker“.
+- **Formate:** PDF, Apple Raster (iPhone/Mac), PWG Raster (Windows/Android/Linux), JPEG und PNG.
+- **Versandlabels aus dem Druckdialog:** Druckt man ein A4-PDF über den Druckdialog, verkleinert das Gerät die ganze Seite auf das Etikett. Das Add-on erkennt das, schneidet das Label wieder aus und macht die Verkleinerung rückgängig. Codes werden wie gewohnt neu gezeichnet. Frankierungen (Internetmarke) kommen so etwa in Originalgröße heraus.
+- **Konformität:** besteht die Prüfungen von CUPS für IPP 2.0 und IPP Everywhere (`ipptool ipp-2.0.test`, `ipp-everywhere.test`).
+- **Diagnose:** Das Log zeigt alle Bluetooth-Dienste des Druckers (SDP) mit Kanal.
+
 ## 1.0.1
 
 Damit das Add-on auch mit anderen JADENS-Druckern und ohne Handarbeit läuft:

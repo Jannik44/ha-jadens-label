@@ -4,11 +4,12 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.0.1-blue)
+![Version](https://img.shields.io/badge/version-1.1.0-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
 ![TSPL](https://img.shields.io/badge/protocol-TSPL-orange)
+![AirPrint](https://img.shields.io/badge/IPP%20Everywhere-AirPrint-lightgrey?logo=apple)
 ![MQTT Discovery](https://img.shields.io/badge/MQTT-Discovery-660066?logo=mqtt&logoColor=white)
 
 [![Add repository to Home Assistant](https://my.home-assistant.io/badges/supervisor_add_addon_repository.svg)](https://my.home-assistant.io/redirect/supervisor_add_addon_repository/?repository_url=https%3A%2F%2Fgithub.com%2FJannik44%2Fha-jadens-label)
@@ -24,6 +25,7 @@
 - **Shipping labels just work** – an A4 sheet (GLS, Deutsche Post, …) is cropped to the label, rotated and fitted automatically
 - **Scannable codes** – Data Matrix and QR codes are redrawn with whole printer dots after scaling and verified with a decoder before printing (blurry 2.7-dot modules → crisp 3-dot modules)
 - **Print from anywhere**
+  - the **print dialog** of any phone or computer – IPP Everywhere / AirPrint / Mopria, announced via Bonjour, no drivers (passes the CUPS `ipp-2.0` and `ipp-everywhere` conformance tests)
   - web UI in the Home Assistant sidebar (drag & drop, preview)
   - REST API (`curl -F file=@label.pdf …`)
   - raw port 9100 (PDF, images or TSPL)
@@ -62,6 +64,8 @@
 > 💡 With the **Mosquitto broker** add-on and the **MQTT** integration you get all entities incl. buttons and `notify`. Without MQTT there are sensors only.
 
 ## 🖨️ Printing
+
+**Print dialog** – the printer shows up as *JADENS Etikettendrucker* on iPhone, Android, Mac, Windows and Linux. Shipping labels printed from an A4 PDF are cropped back out of the shrunk page and enlarged again (at most by the factor the device shrank A4), so they come out the same as an upload. Manual address: `ipp://homeassistant.local:631/ipp/print`.
 
 **Web UI** – open *Etiketten* in the sidebar, drop a PDF or image, check the preview, print.
 
@@ -107,6 +111,10 @@ compression: zlib       # zlib (fast) | none (standard TSPL, for models without 
 # channel: 0            # RFCOMM channel, 0/empty = ask the printer (SDP)
 redraw_codes: true      # redraw Data Matrix / QR codes with whole dots
 raw9100: true           # network printing on port 9100
+ipp: true               # print dialog (IPP Everywhere / AirPrint)
+ipp_port: 631
+mdns: true              # announce via Bonjour/mDNS
+printer_name: JADENS Etikettendrucker
 status_interval: 60     # seconds, 0 = only while printing
 debug: false
 ```
@@ -114,7 +122,7 @@ debug: false
 ## 🔧 How it works
 
 ```
-phone / PC / HA ──► web UI · REST · port 9100 · notify
+phone / PC / HA ──► print dialog (IPP) · web UI · REST · port 9100 · notify
                           │
                           ▼
               queue ─► renderer (pdftoppm, crop, rotate, fit, redraw codes)

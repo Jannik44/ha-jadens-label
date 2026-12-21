@@ -30,6 +30,37 @@ const (
 
 var profiles = []string{profAuto, profFit, profActual, profCrop}
 
+// Interne Profile (nicht in den Optionen):
+const (
+	// profDialog: Seiten aus dem Druckdialog (IPP). Das Gerät hat das Dokument schon auf
+	// das Etikett verkleinert – füllt der Inhalt nur einen kleinen Teil der Seite (z. B. ein
+	// A4-Versandschein auf 4×6 verkleinert), wird er ausgeschnitten und wieder vergrößert.
+	profDialog = "dialog"
+	// profCropFit: Inhalt ausschneiden und auch vergrößern
+	profCropFit = "cropfit"
+)
+
+// resolveProfile entscheidet für eine Seite, was „auto“ bzw. „dialog“ bedeutet.
+// contentFrac liefert den Anteil des Inhalts an der Seitenfläche.
+func resolveProfile(profile string, pageIsLabel bool, contentFrac func() float64) string {
+	switch profile {
+	case profAuto:
+		if pageIsLabel {
+			return profFit
+		}
+		return profCrop
+	case profDialog:
+		if !pageIsLabel {
+			return profCrop
+		}
+		if contentFrac() < 0.5 {
+			return profCropFit
+		}
+		return profFit
+	}
+	return profile
+}
+
 // Anzeigenamen für Home Assistant und die Oberfläche
 var profileNames = map[string]string{
 	profAuto:   "Automatisch",
@@ -65,15 +96,32 @@ func RenderDocument(data []byte, profile string, lay Layout) ([]*Page, error) {
 	if isPDF(data) {
 		return renderPDF(data, profile, lay)
 	}
-	img, _, err := image.Decode(bytes.NewReader(data))
-	if err != nil {
-		return nil, errors.New("unbekanntes Format – erwartet PDF, PNG, JPEG oder GIF")
+	var raster []rasterPage
+	var err error
+	switch {
+	case isPWGRaster(data):
+		raster, err = decodePWG(data)
+	case isURF(data):
+		raster, err = decodeURF(data)
+	default:
+		img, _, derr := image.Decode(bytes.NewReader(data))
+		if derr != nil {
+			return nil, errors.New("unbekanntes Format – erwartet PDF, PNG, JPEG, GIF, PWG- oder Apple-Raster")
+		}
+		raster = []rasterPage{{Gray: toGray(img)}}
 	}
-	p, err := renderImage(toGray(img), profile, lay)
 	if err != nil {
 		return nil, err
 	}
-	return []*Page{p}, nil
+	var pages []*Page
+	for _, rp := range raster {
+		p, err := renderImage(rp.Gray, rp.DPI, profile, lay)
+		if err != nil {
+			return nil, err
+		}
+		pages = append(pages, p)
+	}
+	return pages, nil
 }
 
 // ------------------------------------------------------------ Geometrie
@@ -103,10 +151,28 @@ func placement(cw, ch float64, profile string, lay Layout) (rotate bool, scale f
 		return rotate, 1
 	}
 	scale = math.Min(bw/cw, bh/ch)
-	if profile != profFit && scale > 1 {
+	switch {
+	case (profile == profCrop || profile == profAuto) && scale > 1:
 		scale = 1 // nur verkleinern: Frankierungen (z. B. Internetmarke) gehören in Originalgröße
+	case profile == profCropFit:
+		// Höchstens die Verkleinerung des Druckdialogs rückgängig machen: Der Client hat
+		// eine A4-Hochformatseite aufs Etikett gestaucht. So kommen Versandlabels und
+		// Frankierungen (Internetmarke) wieder etwa in Originalgröße heraus.
+		if undo := a4Undo(lay); scale > undo {
+			scale = undo
+		}
 	}
 	return rotate, scale
+}
+
+// a4Undo: Kehrwert des Faktors, mit dem ein Druckdialog A4 hochkant aufs Etikett verkleinert.
+func a4Undo(lay Layout) float64 {
+	wmm, hmm := float64(lay.W)/dotsPerMM, float64(lay.H)/dotsPerMM
+	a4w, a4h := 210.0, 297.0
+	if wmm > hmm {
+		a4w, a4h = a4h, a4w
+	}
+	return 1.03 / math.Min(wmm/a4w, hmm/a4h) // 3 % Luft für Ränder des Clients
 }
 
 // compose dreht den gerasterten Inhalt bei Bedarf und setzt ihn mittig (plus Versatz) aufs Etikett.
@@ -247,17 +313,16 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 	pg := &Page{}
 	lw, lh := float64(low.Bounds().Dx()), float64(low.Bounds().Dy())
 	wPt, hPt := lw/lowDPI*72, lh/lowDPI*72
-	prof := profile
-	if prof == profAuto {
-		if labelLike(wPt, hPt, lay) {
-			prof = profFit
-		} else {
-			prof = profCrop
+	prof := resolveProfile(profile, labelLike(wPt, hPt, lay), func() float64 {
+		r, ok := contentBox(low, lowDPI/25.4)
+		if !ok {
+			return 1
 		}
-	}
+		return r.W * r.H / (lw * lh)
+	})
 	// Ausschnitt in Punkten (1/72 Zoll)
 	area := rect{0, 0, wPt, hPt}
-	if prof == profCrop {
+	if prof == profCrop || prof == profCropFit {
 		r, ok := contentBox(low, lowDPI/25.4)
 		if !ok {
 			return nil, errors.New("Seite ist leer")
@@ -367,34 +432,45 @@ func readPGM(path string) (*image.Gray, error) {
 
 // ------------------------------------------------------------ Bilder
 
-// renderImage passt ein Rasterbild (PNG/JPEG) aufs Etikett. Ohne Angabe der
-// Auflösung gilt: „Originalgröße“ heißt 1 Bildpunkt = 1 Druckpunkt.
-func renderImage(g *image.Gray, profile string, lay Layout) (*Page, error) {
+// renderImage passt ein Rasterbild aufs Etikett. dpi = 0: Auflösung unbekannt (PNG/JPEG),
+// dann gilt bei „Originalgröße“ 1 Bildpunkt = 1 Druckpunkt.
+func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, error) {
 	pg := &Page{}
 	w, h := g.Bounds().Dx(), g.Bounds().Dy()
-	prof := profile
-	if prof == profAuto {
-		// Bild im Seitenverhältnis des Etiketts → ganz, sonst Inhalt ausschneiden
+	// Pixel pro mm (für die Lückenerkennung) und Seitengröße
+	px := float64(max(w, h)) / 210 // Annahme ohne Auflösung: etwa A4-Breite
+	var isLabel bool
+	if dpi > 0 {
+		px = float64(dpi) / 25.4
+		isLabel = labelLike(float64(w)/float64(dpi)*72, float64(h)/float64(dpi)*72, lay)
+	} else {
 		lr := float64(lay.W) / float64(lay.H)
 		ir := float64(w) / float64(h)
-		if math.Abs(ir/lr-1) < 0.08 || math.Abs(ir*lr-1) < 0.08 {
-			prof = profFit
-		} else {
-			prof = profCrop
-		}
+		isLabel = math.Abs(ir/lr-1) < 0.08 || math.Abs(ir*lr-1) < 0.08
 	}
+	prof := resolveProfile(profile, isLabel, func() float64 {
+		r, ok := contentBox(g, px)
+		if !ok {
+			return 1
+		}
+		return r.W * r.H / float64(w*h)
+	})
 	area := rect{0, 0, float64(w), float64(h)}
-	if prof == profCrop {
-		// Annahme für die Lückenerkennung: Bildbreite entspricht etwa einer A4-Breite oder dem Etikett
-		px := float64(max(w, h)) / 210
+	if prof == profCrop || prof == profCropFit {
 		if r, ok := contentBox(g, px); ok {
 			area = r
 			pg.Notes = append(pg.Notes, "Inhalt ausgeschnitten")
 		}
 	}
+	// Bildpunkte → Druckpunkte bei Originalgröße
+	toDots := 1.0
+	if dpi > 0 {
+		toDots = 203 / float64(dpi)
+	}
+	rot, scale := placement(area.W*toDots, area.H*toDots, prof, lay)
+	f := scale * toDots // Bildpunkte → Etikettpunkte
 	sub := cropGray(g, area)
-	rot, scale := placement(area.W, area.H, prof, lay)
-	tw, th := max(1, int(area.W*scale+0.5)), max(1, int(area.H*scale+0.5))
+	tw, th := max(1, int(area.W*f+0.5)), max(1, int(area.H*f+0.5))
 	small := resizeGray(sub, tw, th)
 	var content *Mono
 	if isPhoto(small) {
@@ -402,8 +478,8 @@ func renderImage(g *image.Gray, profile string, lay Layout) (*Page, error) {
 		pg.Notes = append(pg.Notes, "Foto gerastert")
 	} else {
 		content = Threshold(small, 128)
-		if lay.Codes && scale < 0.67 {
-			pg.Notes = append(pg.Notes, regenerateCodes(content, sub, 1/scale, false, lay.Debug)...)
+		if lay.Codes && f < 0.67 {
+			pg.Notes = append(pg.Notes, regenerateCodes(content, sub, 1/f, false, lay.Debug)...)
 		}
 	}
 	if rot {

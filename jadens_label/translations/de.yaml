@@ -38,6 +38,18 @@ configuration:
   raw9100:
     name: Netzwerkdruck auf Port 9100
     description: Nimmt PDFs, Bilder und rohes TSPL wie ein klassischer Netzwerkdrucker an
+  ipp:
+    name: Druckdialog (IPP/AirPrint)
+    description: Das Add-on erscheint als Netzwerkdrucker – iPhone, Android, Mac, Windows und Linux drucken ohne Treiber
+  ipp_port:
+    name: IPP-Port
+    description: Standard 631. Nur ändern, wenn der Port auf dem HA-Rechner belegt ist
+  mdns:
+    name: Im Netz bekanntgeben (mDNS/Bonjour)
+    description: Damit Geräte den Drucker von selbst finden. Ohne mDNS den Drucker von Hand mit ipp://<HA-Adresse>:631/ipp/print hinzufügen
+  printer_name:
+    name: Druckername
+    description: So erscheint der Drucker im Druckdialog
   status_interval:
     name: Statusabfrage (s)
     description: Wie oft der Drucker-Status abgefragt wird. 0 = nur beim Drucken

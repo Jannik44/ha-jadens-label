@@ -7,7 +7,7 @@ Diese Wege gibt es:
 - beliebige PDFs und Bilder
 - Text-Etiketten mit QR- und Barcodes
 
-Gedruckt wird aus der Oberfläche in der Seitenleiste, über die REST-API, über Port 9100 oder per `notify` aus Automationen.
+Gedruckt wird aus dem **Druckdialog** jedes Handys oder PCs (AirPrint/IPP), aus der Oberfläche in der Seitenleiste, über die REST-API, über Port 9100 oder per `notify` aus Automationen.
 
 ## Einrichtung
 
@@ -19,6 +19,24 @@ Gedruckt wird aus der Oberfläche in der Seitenleiste, über die REST-API, über
 Voraussetzung: Der Bluetooth-Adapter des HA-Rechners muss **klassisches Bluetooth** (BR/EDR) können. Der Drucker druckt über den seriellen Bluetooth-Port (SPP), nicht über BLE. Bluetooth-Proxys (ESPHome, Shelly) können das nicht.
 
 ## Drucken
+
+### Druckdialog (Handy, Tablet, PC)
+Das Add-on ist ein ganz normaler Netzwerkdrucker. Er heißt „JADENS Etikettendrucker“ und wird per Bonjour/mDNS im Netz angekündigt.
+
+- **iPhone/iPad:** Teilen → Drucken → Drucker wählen. Es braucht keine App.
+- **Android:** Teilen → Drucken → Drucker wählen. Ab Android 8 ist der Standard-Druckdienst eingebaut. Falls der Drucker fehlt: Einstellungen → Verbundene Geräte → Drucken → Standard-Druckdienst einschalten.
+- **Mac:** Systemeinstellungen → Drucker → „+“. Er erscheint als AirPrint-Drucker.
+- **Windows 10/11:** Einstellungen → Bluetooth & Geräte → Drucker → Gerät hinzufügen. Findet Windows ihn nicht: „Der gewünschte Drucker ist nicht aufgeführt“ → „Drucker über TCP/IP-Adresse oder Hostname hinzufügen“ → Gerätetyp IPP, Adresse `http://<HA-Adresse>:631/ipp/print`.
+- **Linux:** Er erscheint automatisch (CUPS, treiberlos). Von Hand geht es so:
+  ```bash
+  lpadmin -p Etiketten -E -v ipp://<HA-Adresse>:631/ipp/print -m everywhere
+  ```
+
+Als Papier gibt es 100×150 mm (bzw. die eingestellte Etikettengröße) und 4×6″.
+
+**Versandlabels über den Druckdialog:** Druckt man ein A4-PDF (z. B. GLS) im Druckdialog, verkleinert das Gerät die ganze A4-Seite auf das Etikett, das Label wäre winzig. Das Add-on erkennt, dass der Inhalt nur einen kleinen Teil der Seite füllt. Es schneidet ihn aus und vergrößert ihn wieder, höchstens um so viel, wie das Gerät A4 verkleinert hat. Weil PDFs als Vektoren ankommen, bleibt alles scharf, und die Codes werden wie gewohnt neu gezeichnet.
+
+Für **exakte Originalgröße** (z. B. Internetmarke) ist die Oberfläche oder die REST-API der sicherere Weg. Über den Druckdialog kommt sie nur ungefähr in Originalgröße heraus.
 
 ### Oberfläche (Seitenleiste „Etiketten“)
 PDF oder Bild hineinziehen. Die Vorschau erscheint sofort, darunter steht, was gemacht wurde, z. B. „Inhalt 198×92 mm ausgeschnitten, Datamatrix 44×44 neu gezeichnet, gedreht, Maßstab 73 %“. Dann **Drucken**. Im Reiter **Text** entstehen Text-Etiketten, im Reiter **URL** wird eine Datei aus dem Netz gedruckt.
@@ -103,6 +121,10 @@ Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen
 | `compression` | zlib | Bildkompression; `none` für Drucker ohne zlib-Modus (leere Etiketten) |
 | `redraw_codes` | an | 2D-Codes neu zeichnen |
 | `raw9100` | an | Druck über Port 9100 |
+| `ipp` | an | Druckdialog (IPP/AirPrint) |
+| `ipp_port` | 631 | Port des Druckservers |
+| `mdns` | an | Drucker per Bonjour/mDNS im Netz bekanntgeben |
+| `printer_name` | JADENS Etikettendrucker | Name im Druckdialog |
 | `status_interval` | 60 | Statusabfrage in Sekunden, 0 = nur beim Drucken |
 | `mqtt_*` | leer | nur für einen externen MQTT-Broker |
 | `debug` | aus | Bluetooth-Verkehr und Details zum Rendern ins Log |
@@ -133,6 +155,13 @@ Alles am JD-668BT gemessen:
 - **Status:** `ESC !?` liefert ein Statusbyte: 0x00 bereit, 0x20 druckt, 0x01 Klappe, 0x02 Stau, 0x04 Papier.
 - **Bestätigung:** Nach `PRINT` antwortet der Drucker mit `ENDRECEIVE`.
 - **Durchsatz:** Bluetooth schafft nur ~5 KB/s. Unkomprimiert braucht ein volles 4×6-Etikett 120 KB (~27 s). Deshalb wird **komprimiert**: `BITMAP x,y,Breite,Höhe,3,<Länge>,<zlib-Daten>`, ~8 KB, ~5 s. In diesem Modus bedeutet Bit 1 = schwarz. LZO, rohes deflate und gzip werden vom Drucker angenommen, zeichnen aber nichts. Mit `compression: none` wird stattdessen der Standard-Modus 0 gesendet (Bit 1 = weiß).
+
+## Druckserver (IPP)
+
+- **Anforderung:** IPP Everywhere / AirPrint. Die Konformitätsprüfungen von CUPS (`ipp-2.0.test`, `ipp-everywhere.test`) laufen ohne Fehler durch.
+- **Operationen:** Print-Job, Validate-Job, Create-Job, Send-Document, Cancel-Job, Cancel-My-Jobs, Get-Job-Attributes, Get-Jobs, Get-Printer-Attributes, Close-Job, Identify-Printer.
+- **Formate:** `application/pdf`, `image/urf`, `image/pwg-raster`, `image/jpeg`, `image/png`.
+- **Ränder:** Gemeldet wird 1 mm Rand. Bei 0 mm erzeugt CUPS (cups-filters 2.0) einen fehlerhaften Standard-Papiernamen und der Filter stürzt ab.
 
 ## Bekannte Eigenheiten
 

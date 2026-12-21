@@ -96,3 +96,17 @@ func TestUncompressedMode0(t *testing.T) {
 		t.Errorf("Ende Modus 0 falsch: %q", job[end:])
 	}
 }
+
+func TestAutoChannelIsReResolved(t *testing.T) {
+	p := newRFCOMM("12:34:56:78:9A:BC", 0, false)
+	p.channel = 2 // per SDP gefunden
+	p.retryChannel()
+	if p.channel != 0 {
+		t.Error("automatisch gefundener Kanal muss nach Fehler neu erfragt werden")
+	}
+	fixed := newRFCOMM("12:34:56:78:9A:BC", 3, false)
+	fixed.retryChannel()
+	if fixed.channel != 3 {
+		t.Error("vom Nutzer eingestellter Kanal darf nicht verändert werden")
+	}
+}

@@ -150,7 +150,7 @@ Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; d
 ## Protokollnotizen
 
 Alles am JD-668BT gemessen:
-- **Bluetooth:** klassisches SPP auf **RFCOMM-Kanal 2**, Koppeln nicht nötig. Das Add-on erfragt den Kanal per SDP. Dabei zählt die Dienstklasse „Serial Port“, denn der JD-668BT hat einen zweiten Dienst „WeChat“ (Kanal 23), der nur im Profil „Serial Port“ nennt. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
+- **Bluetooth:** klassisches SPP, Koppeln nicht nötig. Der Kanal **wechselt**: Der JD-668BT meldete per SDP mal Kanal 1, mal Kanal 2. Deshalb erfragt das Add-on ihn jedes Mal neu, auch nach Verbindungsfehlern, und man sollte die Option `channel` leer lassen. Das Add-on erfragt den Kanal per SDP. Dabei zählt die Dienstklasse „Serial Port“, denn der JD-668BT hat einen zweiten Dienst „WeChat“ (Kanal 23), der nur im Profil „Serial Port“ nennt. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
 - **Sprache:** TSPL. `SIZE 100 mm,150 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0` (das Etikett kommt lesbar heraus).
 - **Status:** `ESC !?` liefert ein Statusbyte: 0x00 bereit, 0x20 druckt, 0x01 Klappe, 0x02 Stau, 0x04 Papier.
 - **Bestätigung:** Nach `PRINT` antwortet der Drucker mit `ENDRECEIVE`.

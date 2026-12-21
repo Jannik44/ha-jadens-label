@@ -49,11 +49,12 @@ type rfcommPrinter struct {
 	lastUse   time.Time
 	needFlush int  // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
 	fallback  bool // Kanal 2 ist nur geraten (SDP fehlgeschlagen) – beim nächsten Fehler neu suchen
+	auto      bool // Kanal kommt per SDP (nicht vom Nutzer) – nach Verbindungsfehlern neu erfragen
 	timer     *time.Timer
 }
 
 func newRFCOMM(mac string, channel int, debug bool) *rfcommPrinter {
-	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, debug: debug, fd: -1, idle: 15 * time.Second}
+	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, auto: channel == 0, debug: debug, fd: -1, idle: 15 * time.Second}
 }
 
 func (p *rfcommPrinter) Name() string {
@@ -160,9 +161,11 @@ func (p *rfcommPrinter) flush() {
 	p.drain()
 }
 
-// retryChannel: War der Kanal nur geraten, beim nächsten Versuch wieder per SDP suchen.
+// retryChannel: Beim nächsten Versuch den Kanal wieder per SDP erfragen. Der JD-668BT
+// vergibt seinen seriellen Kanal wechselnd (gesehen: mal 1, mal 2) – nach Aus- und
+// Einschalten stimmt ein gemerkter Kanal womöglich nicht mehr.
 func (p *rfcommPrinter) retryChannel() {
-	if p.fallback {
+	if p.fallback || p.auto {
 		p.channel, p.fallback = 0, false
 	}
 }

@@ -11,8 +11,8 @@ import (
 )
 
 // SDP (Service Discovery Protocol): fragt beim Drucker nach, auf welchem RFCOMM-Kanal
-// die serielle Schnittstelle liegt. Beim JD-668BT ist das Kanal 2, andere Modelle oder
-// Firmwares können abweichen. Achtung: Der JD-668BT hat zusätzlich einen „WeChat“-Dienst
+// die serielle Schnittstelle liegt. Der JD-668BT meldet mal Kanal 1, mal Kanal 2 –
+// deshalb wird nicht fest eingestellt, sondern jedes Mal gefragt. Achtung: Der JD-668BT hat zusätzlich einen „WeChat“-Dienst
 // (Kanal 23), der im Profil ebenfalls „Serial Port“ nennt – entscheidend ist deshalb
 // die Dienstklasse (Attribut 0x0001), nicht irgendein Vorkommen der UUID.
 

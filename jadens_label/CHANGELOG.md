@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.1
+
+- **iPhones finden den Drucker:** Die mDNS-Ankündigung enthielt den Diensttyp falsch (`_ipp._tcp,_universal,_print` als ein Name). Damit fehlte der AirPrint-Untertyp `_universal`, nach dem iPhones suchen. Jetzt wird er korrekt angemeldet.
+- **Wechselnder Bluetooth-Kanal:** Der JD-668BT meldet seinen seriellen Kanal mal als 1, mal als 2. Nach einem Verbindungsfehler wird der Kanal deshalb neu erfragt, statt beim alten zu bleiben. Ein von Hand eingestellter Kanal bleibt unverändert.
+
 ## 1.1.0
 
 **Drucken aus dem Druckdialog** – von iPhone, Android, Mac, Windows und Linux, ohne Treiber oder App.

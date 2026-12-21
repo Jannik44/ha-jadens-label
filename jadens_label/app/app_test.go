@@ -10,6 +10,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"sync"
 	"testing"
 	"time"
 )
@@ -146,6 +147,29 @@ func TestRESTPreviewMultipartPNG(t *testing.T) {
 	srv.routes().ServeHTTP(rec, req)
 	if rec.Code != http.StatusBadRequest {
 		t.Errorf("unbekanntes Profil: %d", rec.Code)
+	}
+}
+
+// Während eines Auftrags muss der Status „druckt“ sein, danach wieder „bereit“.
+func TestStatusPrintingDuringJob(t *testing.T) {
+	_, q, _ := newTestServer(t)
+	var seen []string
+	var mu sync.Mutex
+	q.onEvent = func() {
+		mu.Lock()
+		seen = append(seen, q.State().Status)
+		mu.Unlock()
+	}
+	q.Submit(&Job{Name: "x", pages: []*Mono{NewMono(800, 1200)}})
+	waitFor(t, func() bool { return q.store.labels() >= 1 && q.State().Status == stReady })
+	mu.Lock()
+	defer mu.Unlock()
+	printing := false
+	for _, s := range seen {
+		printing = printing || s == stPrinting
+	}
+	if !printing {
+		t.Errorf("Status „druckt“ nie gemeldet: %v", seen)
 	}
 }
 

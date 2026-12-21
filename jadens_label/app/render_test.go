@@ -103,6 +103,31 @@ func TestRenderImageAndCompose(t *testing.T) {
 	}
 }
 
+// Ein Foto in einem PDF (Handy-Druckdialog) muss gerastert werden, nicht hart geschnitten.
+func TestPDFPhotoIsDithered(t *testing.T) {
+	if _, err := exec.LookPath("pdftoppm"); err != nil {
+		t.Skip("pdftoppm nicht installiert")
+	}
+	// Grauverlauf aus vielen Streifen als Vektorgrafik (wirkt wie ein Foto)
+	var c strings.Builder
+	for i := 0; i < 100; i++ {
+		fmt.Fprintf(&c, "%.3f g %.2f 20 2.84 385 re f\n", float64(i)/100, 20+float64(i)*2.4)
+	}
+	pages, err := RenderDocument(buildPDF(283.46, 425.2, c.String()), profDialog, testLayout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(strings.Join(pages[0].Notes, ","), "Foto gerastert") {
+		t.Errorf("Foto im PDF nicht gerastert: %v", pages[0].Notes)
+	}
+	// Ein Verlauf gerastert: ungefähr zwischen 20 % und 80 % schwarz, nicht alles oder nichts
+	m := pages[0].Mono
+	frac := float64(m.CountBlack()) / float64(m.W*m.H)
+	if frac < 0.15 || frac > 0.6 {
+		t.Errorf("Schwärzung %.2f unplausibel", frac)
+	}
+}
+
 func TestRenderRejectsUnknown(t *testing.T) {
 	if _, err := RenderDocument([]byte("hallo"), profAuto, testLayout); err == nil {
 		t.Error("Text ohne Format akzeptiert")

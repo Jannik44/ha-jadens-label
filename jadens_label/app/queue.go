@@ -238,7 +238,9 @@ func (q *Queue) Run(statusEvery time.Duration) {
 			q.pending = q.pending[1:]
 			j.State = jsPrinting
 			q.mu.Unlock()
-			q.onEvent()
+			// Status sofort auf „druckt“: Abgefragt wird während eines Auftrags nicht,
+			// sonst wäre „druckt“ in Home Assistant nie zu sehen
+			q.setStatus(stPrinting, true)
 			q.process(j)
 			q.onEvent()
 		}

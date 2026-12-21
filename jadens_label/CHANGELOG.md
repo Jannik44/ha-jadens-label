@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.2
+
+- **Fotos aus dem Druckdialog werden gerastert:** Handys schicken Bilder als PDF. Dort gab es bisher nur einen harten Schwellwert, ein Foto wurde zu einer fast schwarzen Fläche. Jetzt erkennt das Add-on Fotos auch im PDF und rastert sie (Floyd-Steinberg).
+- **Fotos etwas heller:** Thermodrucker drucken Punkte breiter, als sie sind. Fotos werden deshalb vor dem Rastern aufgehellt, damit sie nicht zulaufen.
+- **Status „druckt“:** Während eines Auftrags zeigt `sensor.jadens_label_status` jetzt „druckt“. Bisher sprang er direkt von „bereit“ auf „bereit“, weil der Drucker während eines Auftrags nicht abgefragt wird.
+
 ## 1.1.1
 
 - **iPhones finden den Drucker:** Die mDNS-Ankündigung enthielt den Diensttyp falsch (`_ipp._tcp,_universal,_print` als ein Name). Damit fehlte der AirPrint-Untertyp `_universal`, nach dem iPhones suchen. Jetzt wird er korrekt angemeldet.

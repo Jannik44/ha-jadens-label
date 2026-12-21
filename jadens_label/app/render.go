@@ -341,6 +341,15 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 	if err != nil {
 		return nil, err
 	}
+	if isPhoto(target) {
+		// Foto im PDF (z. B. Bild vom Handy über den Druckdialog): rastern statt hart schneiden
+		pg.Mono = compose(Dither(lighten(target)), rot, lay)
+		if rot {
+			pg.Notes = append(pg.Notes, "gedreht")
+		}
+		pg.Notes = append(pg.Notes, "Foto gerastert", fmt.Sprintf("Maßstab %.0f %%", scale*100))
+		return pg, nil
+	}
 	content := Threshold(target, 128)
 	if lay.Codes {
 		// hochaufgelöste Kopie desselben Ausschnitts, um Barcodes sauber abzutasten
@@ -474,7 +483,7 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 	small := resizeGray(sub, tw, th)
 	var content *Mono
 	if isPhoto(small) {
-		content = Dither(small)
+		content = Dither(lighten(small))
 		pg.Notes = append(pg.Notes, "Foto gerastert")
 	} else {
 		content = Threshold(small, 128)
@@ -530,6 +539,20 @@ func resizeGray(g *image.Gray, tw, th int) *image.Gray {
 			v := at(x0, y0)*(1-ax)*(1-ay) + at(x0+1, y0)*ax*(1-ay) + at(x0, y0+1)*(1-ax)*ay + at(x0+1, y0+1)*ax*ay
 			out.Pix[y*out.Stride+x] = uint8(v + 0.5)
 		}
+	}
+	return out
+}
+
+// lighten hellt Fotos vor dem Rastern auf (Gamma 1,6): Thermodrucker drucken Punkte
+// etwas breiter, als sie sind, ein Foto läuft sonst zu (am JD-668BT gesehen).
+func lighten(g *image.Gray) *image.Gray {
+	var lut [256]uint8
+	for i := range lut {
+		lut[i] = uint8(math.Round(255 * math.Pow(float64(i)/255, 1/1.6)))
+	}
+	out := image.NewGray(g.Rect)
+	for i, v := range g.Pix {
+		out.Pix[i] = lut[v]
 	}
 	return out
 }

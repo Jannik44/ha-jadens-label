@@ -1,0 +1,311 @@
+package main
+
+import (
+	"encoding/json"
+	"fmt"
+	"log"
+	"os"
+	"strings"
+	"sync"
+	"time"
+)
+
+// ------------------------------------------------------------ Zustand unter /data
+
+// Settings sind die in Home Assistant änderbaren Druckparameter.
+type Settings struct {
+	Density int    `json:"density"`
+	Speed   int    `json:"speed"`
+	Profile string `json:"profile"`
+}
+
+// persisted wird in /data/state.json gespeichert. Opt* merkt sich die Optionswerte,
+// von denen die Einstellungen stammen: Ändert man die Option in der Konfiguration,
+// gewinnt die Option wieder (sonst würde ein alter Wert aus HA sie überdecken).
+type persisted struct {
+	LabelsPrinted int      `json:"labels_printed"`
+	Settings      Settings `json:"settings"`
+	Opt           Settings `json:"options_at_save"`
+}
+
+type store struct {
+	path string
+	mu   sync.Mutex
+	st   persisted
+}
+
+func openStore(path string, fromOptions Settings) *store {
+	s := &store{path: path}
+	if b, err := os.ReadFile(path); err == nil {
+		json.Unmarshal(b, &s.st)
+	}
+	cur := s.st.Settings
+	if s.st.Opt.Density != fromOptions.Density || cur.Density == 0 {
+		cur.Density = fromOptions.Density
+	}
+	if s.st.Opt.Speed != fromOptions.Speed || cur.Speed == 0 {
+		cur.Speed = fromOptions.Speed
+	}
+	if s.st.Opt.Profile != fromOptions.Profile || cur.Profile == "" {
+		cur.Profile = fromOptions.Profile
+	}
+	s.st.Settings, s.st.Opt = cur, fromOptions
+	s.save()
+	return s
+}
+
+func (s *store) save() {
+	b, _ := json.MarshalIndent(s.st, "", "  ")
+	tmp := s.path + ".tmp"
+	if err := os.WriteFile(tmp, b, 0o644); err == nil {
+		os.Rename(tmp, s.path)
+	}
+}
+
+func (s *store) settings() Settings {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st.Settings
+}
+
+func (s *store) update(f func(*persisted)) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	f(&s.st)
+	s.save()
+}
+
+func (s *store) labels() int {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	return s.st.LabelsPrinted
+}
+
+// ------------------------------------------------------------ Warteschlange
+
+// Job ist ein Druckauftrag: fertig gerasterte Seiten oder rohes TSPL.
+type Job struct {
+	ID      int       `json:"id"`
+	Name    string    `json:"name"`
+	Source  string    `json:"source"` // Oberfläche, REST, notify, Port 9100, Taste …
+	Pages   int       `json:"pages"`
+	Copies  int       `json:"copies"`
+	State   string    `json:"state"` // wartet, druckt, fertig, Fehler
+	Error   string    `json:"error,omitempty"`
+	Notes   []string  `json:"notes,omitempty"`
+	Created time.Time `json:"created"`
+	Seconds float64   `json:"seconds,omitempty"`
+
+	pages []*Mono
+	raw   []byte
+}
+
+const (
+	jsWaiting  = "wartet"
+	jsPrinting = "druckt"
+	jsDone     = "fertig"
+	jsFailed   = "Fehler"
+)
+
+type Queue struct {
+	tr      Transport
+	store   *store
+	label   func() LabelConfig
+	onEvent func() // Zustand hat sich geändert (für MQTT)
+
+	mu      sync.Mutex
+	nextID  int
+	pending []*Job
+	recent  []*Job // letzte Aufträge, neueste zuerst
+	wake    chan struct{}
+
+	status    string // letzter bekannter Druckerstatus
+	connected bool
+	statusAt  time.Time
+}
+
+func newQueue(tr Transport, st *store, label func() LabelConfig) *Queue {
+	return &Queue{tr: tr, store: st, label: label, wake: make(chan struct{}, 1), status: stUnknown, onEvent: func() {}}
+}
+
+// Submit reiht einen Auftrag ein und kehrt sofort zurück.
+func (q *Queue) Submit(j *Job) *Job {
+	q.mu.Lock()
+	q.nextID++
+	j.ID = q.nextID
+	j.State = jsWaiting
+	j.Created = time.Now()
+	if j.Copies < 1 {
+		j.Copies = 1
+	}
+	j.Pages = len(j.pages)
+	q.pending = append(q.pending, j)
+	q.remember(j)
+	q.mu.Unlock()
+	log.Printf("Auftrag %d „%s“ (%s): %d Seite(n) × %d eingereiht", j.ID, j.Name, j.Source, max(j.Pages, 1), j.Copies)
+	select {
+	case q.wake <- struct{}{}:
+	default:
+	}
+	q.onEvent()
+	return j
+}
+
+func (q *Queue) remember(j *Job) {
+	q.recent = append([]*Job{j}, q.recent...)
+	if len(q.recent) > 25 {
+		q.recent = q.recent[:25]
+	}
+}
+
+// Snapshot für Oberfläche und MQTT.
+type QueueState struct {
+	Status    string `json:"status"`
+	Connected bool   `json:"connected"`
+	Waiting   int    `json:"queue"`
+	Labels    int    `json:"labels_printed"`
+	LastJob   string `json:"last_job"`
+	Jobs      []Job  `json:"jobs"`
+}
+
+func (q *Queue) State() QueueState {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := QueueState{Status: q.status, Connected: q.connected, Labels: q.store.labels()}
+	for _, j := range q.recent {
+		s.Jobs = append(s.Jobs, *j)
+		if j.State == jsWaiting || j.State == jsPrinting {
+			s.Waiting++
+		}
+	}
+	for _, j := range q.recent {
+		if j.State == jsDone || j.State == jsFailed {
+			s.LastJob = fmt.Sprintf("%s: %s", j.Name, j.State)
+			if j.Error != "" {
+				s.LastJob += " (" + j.Error + ")"
+			}
+			break
+		}
+	}
+	if len(s.LastJob) > 250 {
+		s.LastJob = s.LastJob[:250]
+	}
+	return s
+}
+
+func (q *Queue) setStatus(st string, connected bool) {
+	q.mu.Lock()
+	changed := q.status != st || q.connected != connected
+	q.status, q.connected, q.statusAt = st, connected, time.Now()
+	q.mu.Unlock()
+	if changed {
+		log.Printf("Drucker: %s", st)
+		q.onEvent()
+	}
+}
+
+// Run arbeitet die Warteschlange ab und fragt in Ruhepausen den Status ab.
+func (q *Queue) Run(statusEvery time.Duration) {
+	var tick <-chan time.Time
+	if statusEvery > 0 {
+		t := time.NewTicker(statusEvery)
+		defer t.Stop()
+		tick = t.C
+		go q.PollStatus()
+	}
+	for {
+		select {
+		case <-q.wake:
+		case <-tick:
+			q.mu.Lock()
+			busy := len(q.pending) > 0
+			q.mu.Unlock()
+			if !busy {
+				q.PollStatus()
+			}
+			continue
+		}
+		for {
+			q.mu.Lock()
+			if len(q.pending) == 0 {
+				q.mu.Unlock()
+				break
+			}
+			j := q.pending[0]
+			q.pending = q.pending[1:]
+			j.State = jsPrinting
+			q.mu.Unlock()
+			q.onEvent()
+			q.process(j)
+			q.onEvent()
+		}
+	}
+}
+
+// PollStatus fragt den Drucker ab und aktualisiert Status/Verbindung.
+func (q *Queue) PollStatus() {
+	b, err := q.tr.Status()
+	if err != nil {
+		q.setStatus(stUnreachable, false)
+		return
+	}
+	q.setStatus(decodeStatus(b), true)
+}
+
+func (q *Queue) process(j *Job) {
+	start := time.Now()
+	err := q.print(j)
+	q.mu.Lock()
+	j.Seconds = time.Since(start).Seconds()
+	if err != nil {
+		j.State, j.Error = jsFailed, err.Error()
+	} else {
+		j.State = jsDone
+	}
+	j.pages, j.raw = nil, nil // Speicher freigeben
+	q.mu.Unlock()
+	if err != nil {
+		log.Printf("Auftrag %d „%s“ fehlgeschlagen: %v", j.ID, j.Name, err)
+		q.PollStatus()
+		return
+	}
+	log.Printf("Auftrag %d „%s“ gedruckt in %.1fs", j.ID, j.Name, j.Seconds)
+	q.setStatus(stReady, true)
+}
+
+// print sendet alle Seiten; ein Fehlversuch wird einmal wiederholt (frische Verbindung).
+func (q *Queue) print(j *Job) error {
+	if j.raw != nil {
+		return retry(func() error { return q.tr.Print(j.raw) })
+	}
+	cfg := q.label()
+	for i, p := range j.pages {
+		job := BuildJob(cfg, p, j.Copies)
+		if err := retry(func() error { return q.tr.Print(job) }); err != nil {
+			return fmt.Errorf("Seite %d: %w", i+1, err)
+		}
+		q.store.update(func(s *persisted) { s.LabelsPrinted += j.Copies })
+		q.onEvent()
+	}
+	return nil
+}
+
+func retry(f func() error) error {
+	err := f()
+	if err == nil || strings.Contains(err.Error(), "Zeitüberschreitung") {
+		return err // ausgeschalteter Drucker: nicht noch 10 s warten
+	}
+	log.Printf("Neuer Versuch nach Fehler: %v", err)
+	time.Sleep(2 * time.Second)
+	return f()
+}
+
+// Command sendet einen einfachen Befehl (Vorschub, Kalibrieren) über die Warteschlange hinweg.
+func (q *Queue) Command(name string, cmd []byte) error {
+	log.Printf("Befehl: %s", name)
+	if err := q.tr.Send(cmd); err != nil {
+		q.setStatus(stUnreachable, false)
+		return err
+	}
+	return nil
+}

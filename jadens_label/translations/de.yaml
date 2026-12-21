@@ -1,0 +1,52 @@
+configuration:
+  mac:
+    name: MAC-Adresse des Druckers
+    description: Bluetooth-Adresse (klassisch, nicht die „_BLE“-Adresse). Leer lassen, um einen „JD-…“-Drucker automatisch zu suchen
+  channel:
+    name: RFCOMM-Kanal (optional)
+    description: Serieller Bluetooth-Kanal des Druckers, beim JD-668BT/268BT ist es 2
+  density:
+    name: Druckdichte
+    description: 0–15. Am JD-668BT sind 5–6 richtig, höhere Werte lassen Barcodes zerlaufen. In Home Assistant auch über „Druckdichte“ änderbar
+  speed:
+    name: Druckgeschwindigkeit
+    description: 1–6. Langsamer druckt sauberer
+  offset_x_mm:
+    name: Versatz waagrecht (mm)
+    description: Negativ = nach links. Mit dem Testetikett prüfen, ob der Rahmen rundum 2 mm vom Rand liegt
+  offset_y_mm:
+    name: Versatz senkrecht (mm)
+    description: Positiv = nach unten
+  label_width_mm:
+    name: Etikettenbreite (mm)
+  label_height_mm:
+    name: Etikettenlänge (mm)
+  gap_mm:
+    name: Abstand zwischen Etiketten (mm)
+  margin_mm:
+    name: Rand beim Einpassen (mm)
+    description: So viel Platz bleibt rundum frei, wenn ein Dokument aufs Etikett eingepasst wird
+  profile:
+    name: Standard-Profil
+    description: auto = Seite in Etikettengröße ganz drucken, sonst (z. B. A4-Versandschein) den Inhalt ausschneiden · fit = ganze Seite einpassen · actual = Originalgröße · crop = immer Inhalt ausschneiden
+  redraw_codes:
+    name: 2D-Codes neu zeichnen
+    description: Datamatrix- und QR-Codes nach dem Verkleinern mit ganzzahligen Druckpunkten neu zeichnen (deutlich besser scanbar). Jeder Code wird danach gegengeprüft
+  raw9100:
+    name: Netzwerkdruck auf Port 9100
+    description: Nimmt PDFs, Bilder und rohes TSPL wie ein klassischer Netzwerkdrucker an
+  status_interval:
+    name: Statusabfrage (s)
+    description: Wie oft der Drucker-Status abgefragt wird. 0 = nur beim Drucken
+  mqtt_host:
+    name: MQTT Host (optional)
+    description: Leer lassen, um den MQTT-Dienst von Home Assistant (Mosquitto) automatisch zu nutzen
+  mqtt_port:
+    name: MQTT Port (optional)
+  mqtt_user:
+    name: MQTT Benutzer (optional)
+  mqtt_password:
+    name: MQTT Passwort (optional)
+  debug:
+    name: Debug (optional)
+    description: Bluetooth-Verkehr und Details zum Rendern ins Log schreiben

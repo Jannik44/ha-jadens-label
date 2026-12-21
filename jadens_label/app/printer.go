@@ -1,0 +1,368 @@
+package main
+
+import (
+	"bytes"
+	"compress/zlib"
+	"errors"
+	"fmt"
+	"image/png"
+	"io"
+	"log"
+	"os"
+	"path/filepath"
+	"regexp"
+	"strconv"
+	"strings"
+	"sync"
+	"time"
+
+	"golang.org/x/sys/unix"
+)
+
+// Transport ist die Verbindung zum Drucker (Bluetooth oder Simulator).
+type Transport interface {
+	// Print sendet einen Auftrag und wartet, bis der Drucker ihn bestätigt hat.
+	Print(job []byte) error
+	// Send sendet Befehle ohne auf eine Bestätigung zu warten (Vorschub usw.).
+	Send(cmd []byte) error
+	// Status fragt das Statusbyte ab.
+	Status() (byte, error)
+	Close()
+	Name() string
+}
+
+var errNoAck = errors.New("Drucker hat den Auftrag nicht bestätigt")
+
+// ------------------------------------------------------------ Bluetooth RFCOMM
+
+// rfcommPrinter spricht den Drucker über klassisches Bluetooth (SPP, RFCOMM) an.
+// Koppeln ist nicht nötig. Die Verbindung wird bei Bedarf aufgebaut und nach
+// kurzer Leerlaufzeit wieder getrennt, damit Handy-Apps den Drucker auch nutzen können.
+type rfcommPrinter struct {
+	mac     string
+	channel int
+	debug   bool
+	idle    time.Duration
+
+	mu        sync.Mutex
+	fd        int
+	lastUse   time.Time
+	needFlush int // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
+	timer     *time.Timer
+}
+
+func newRFCOMM(mac string, channel int, debug bool) *rfcommPrinter {
+	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, debug: debug, fd: -1, idle: 15 * time.Second}
+}
+
+func (p *rfcommPrinter) Name() string { return fmt.Sprintf("Bluetooth %s Kanal %d", p.mac, p.channel) }
+
+func parseMAC(s string) ([6]byte, error) {
+	var a [6]byte
+	parts := strings.Split(s, ":")
+	if len(parts) != 6 {
+		return a, fmt.Errorf("ungültige MAC-Adresse %q", s)
+	}
+	for i, h := range parts {
+		v, err := strconv.ParseUint(h, 16, 8)
+		if err != nil {
+			return a, fmt.Errorf("ungültige MAC-Adresse %q", s)
+		}
+		a[5-i] = byte(v) // BlueZ erwartet die Adresse in umgekehrter Reihenfolge
+	}
+	return a, nil
+}
+
+// connect baut die RFCOMM-Verbindung mit Zeitlimit auf. Aufruf nur mit p.mu.
+func (p *rfcommPrinter) connect() error {
+	if p.fd >= 0 {
+		return nil
+	}
+	addr, err := parseMAC(p.mac)
+	if err != nil {
+		return err
+	}
+	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.BTPROTO_RFCOMM)
+	if err != nil {
+		return fmt.Errorf("Bluetooth-Socket: %w (läuft das Add-on mit host_network?)", err)
+	}
+	err = unix.Connect(fd, &unix.SockaddrRFCOMM{Addr: addr, Channel: uint8(p.channel)})
+	if err != nil && err != unix.EINPROGRESS {
+		unix.Close(fd)
+		return fmt.Errorf("Verbindung zu %s: %w", p.mac, err)
+	}
+	if err == unix.EINPROGRESS {
+		pfd := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		n, perr := unix.Poll(pfd, 10000)
+		if perr != nil || n == 0 {
+			unix.Close(fd)
+			return fmt.Errorf("Verbindung zu %s: Zeitüberschreitung (Drucker aus?)", p.mac)
+		}
+		if soErr, _ := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR); soErr != 0 {
+			unix.Close(fd)
+			return fmt.Errorf("Verbindung zu %s: %w", p.mac, unix.Errno(soErr))
+		}
+	}
+	// ab hier blockierend mit Zeitlimits
+	flags, _ := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
+	unix.FcntlInt(uintptr(fd), unix.F_SETFL, flags&^unix.O_NONBLOCK)
+	tv := unix.Timeval{Sec: 30}
+	unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_SNDTIMEO, &tv)
+	p.fd = fd
+	if p.debug {
+		log.Printf("Bluetooth: verbunden mit %s", p.mac)
+	}
+	if p.needFlush > 0 {
+		p.flush()
+	}
+	return nil
+}
+
+// flush: Ein abgebrochenes BITMAP lässt den Drucker auf die restlichen Bytes warten,
+// er reagiert dann auf nichts mehr. Füllbytes plus CLS beenden das, ohne zu drucken.
+func (p *rfcommPrinter) flush() {
+	log.Printf("Bluetooth: spüle %d Bytes eines abgebrochenen Auftrags", p.needFlush)
+	fill := make([]byte, p.needFlush)
+	for i := range fill {
+		fill[i] = 0xff
+	}
+	if err := p.writeAll(append(fill, cmdClear...)); err != nil {
+		log.Printf("Bluetooth: Freispülen fehlgeschlagen: %v", err)
+		return
+	}
+	p.needFlush = 0
+	p.drain()
+}
+
+func (p *rfcommPrinter) disconnect() {
+	if p.fd >= 0 {
+		unix.Close(p.fd)
+		p.fd = -1
+		if p.debug {
+			log.Printf("Bluetooth: getrennt")
+		}
+	}
+}
+
+// writeAll schreibt in Blöcken; liefert die Anzahl geschriebener Bytes über p.lastWritten.
+func (p *rfcommPrinter) writeAll(b []byte) error {
+	_, err := p.writeCount(b)
+	return err
+}
+
+func (p *rfcommPrinter) writeCount(b []byte) (int, error) {
+	done := 0
+	for done < len(b) {
+		end := min(done+1024, len(b))
+		n, err := unix.Write(p.fd, b[done:end])
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return done, err
+		}
+		done += n
+	}
+	return done, nil
+}
+
+// readUntil liest, bis want vorkommt (oder bei want == nil mindestens ein Byte da ist).
+func (p *rfcommPrinter) readUntil(want []byte, timeout time.Duration) ([]byte, error) {
+	deadline := time.Now().Add(timeout)
+	var got []byte
+	buf := make([]byte, 256)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return got, errNoAck
+		}
+		pfd := []unix.PollFd{{Fd: int32(p.fd), Events: unix.POLLIN}}
+		n, err := unix.Poll(pfd, int(left.Milliseconds())+1)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return got, err
+		}
+		if n == 0 {
+			continue
+		}
+		r, err := unix.Read(p.fd, buf)
+		if err != nil || r == 0 {
+			if err == nil {
+				err = io.EOF
+			}
+			return got, err
+		}
+		got = append(got, buf[:r]...)
+		if want == nil || bytes.Contains(got, want) {
+			return got, nil
+		}
+	}
+}
+
+// drain verwirft noch anstehende Antworten (z. B. Status nach ENDRECEIVE).
+func (p *rfcommPrinter) drain() {
+	p.readUntil([]byte{0xff, 0xfe, 0xfd}, 150*time.Millisecond)
+}
+
+// use markiert die Verbindung als benutzt und plant das automatische Trennen.
+func (p *rfcommPrinter) use() {
+	p.lastUse = time.Now()
+	if p.timer == nil {
+		p.timer = time.AfterFunc(p.idle, p.idleCheck)
+	} else {
+		p.timer.Reset(p.idle)
+	}
+}
+
+func (p *rfcommPrinter) idleCheck() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if time.Since(p.lastUse) >= p.idle {
+		p.disconnect()
+	}
+}
+
+// withConn führt f mit bestehender Verbindung aus; bei Fehlern wird getrennt,
+// damit der nächste Versuch frisch verbindet.
+func (p *rfcommPrinter) withConn(f func() error) error {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	if err := p.connect(); err != nil {
+		return err
+	}
+	defer p.use()
+	if err := f(); err != nil {
+		p.disconnect()
+		return err
+	}
+	return nil
+}
+
+func (p *rfcommPrinter) Print(job []byte) error {
+	return p.withConn(func() error {
+		p.drain()
+		start := time.Now()
+		n, err := p.writeCount(job)
+		if err != nil {
+			if end := bitmapPayloadEnd(job); n < end {
+				p.needFlush = end - n
+			}
+			return fmt.Errorf("Senden abgebrochen nach %d von %d Bytes: %w", n, len(job), err)
+		}
+		resp, err := p.readUntil(endReceive, 60*time.Second)
+		if p.debug {
+			log.Printf("Bluetooth: %d Bytes in %.1fs gesendet, Antwort %q", len(job), time.Since(start).Seconds(), resp)
+		}
+		if err != nil {
+			return err
+		}
+		p.drain()
+		return nil
+	})
+}
+
+func (p *rfcommPrinter) Send(cmd []byte) error {
+	return p.withConn(func() error {
+		p.drain()
+		return p.writeAll(cmd)
+	})
+}
+
+func (p *rfcommPrinter) Status() (byte, error) {
+	var st byte
+	err := p.withConn(func() error {
+		p.drain()
+		if err := p.writeAll(cmdStatus); err != nil {
+			return err
+		}
+		resp, err := p.readUntil(nil, 3*time.Second)
+		if err != nil {
+			return fmt.Errorf("keine Statusantwort: %w", err)
+		}
+		st = resp[len(resp)-1]
+		if p.debug {
+			log.Printf("Bluetooth: Status %q", resp)
+		}
+		return nil
+	})
+	return st, err
+}
+
+func (p *rfcommPrinter) Close() {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	p.disconnect()
+}
+
+// ------------------------------------------------------------ Simulator
+
+// simPrinter druckt nicht, sondern legt jedes Etikett als PNG ab (Option -simulate).
+type simPrinter struct {
+	dir string
+	mu  sync.Mutex
+	n   int
+}
+
+func newSimPrinter(dir string) *simPrinter {
+	os.MkdirAll(dir, 0o755)
+	return &simPrinter{dir: dir}
+}
+
+func (s *simPrinter) Name() string          { return "Simulator (" + s.dir + ")" }
+func (s *simPrinter) Close()                {}
+func (s *simPrinter) Status() (byte, error) { return 0, nil }
+func (s *simPrinter) Send(cmd []byte) error {
+	log.Printf("Simulator: Befehl %q", bytes.TrimSpace(cmd))
+	return nil
+}
+
+var reBitmap = regexp.MustCompile(`BITMAP (\d+),(\d+),(\d+),(\d+),3,(\d+),`)
+
+func (s *simPrinter) Print(job []byte) error {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.n++
+	time.Sleep(300 * time.Millisecond)
+	m, err := decodeJobBitmap(job)
+	if err != nil {
+		// kein Bitmap (rohes TSPL): Auftrag als Text ablegen
+		path := filepath.Join(s.dir, fmt.Sprintf("etikett-%03d.tspl", s.n))
+		log.Printf("Simulator: %d Bytes TSPL → %s", len(job), path)
+		return os.WriteFile(path, job, 0o644)
+	}
+	path := filepath.Join(s.dir, fmt.Sprintf("etikett-%03d.png", s.n))
+	f, err := os.Create(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	log.Printf("Simulator: Etikett %d×%d (%d Bytes) → %s", m.W, m.H, len(job), path)
+	return png.Encode(f, m.Image())
+}
+
+// decodeJobBitmap entpackt das erste BITMAP (Modus 3) eines Auftrags – für Simulator und Tests.
+func decodeJobBitmap(job []byte) (*Mono, error) {
+	loc := reBitmap.FindSubmatchIndex(job)
+	if loc == nil {
+		return nil, errors.New("kein BITMAP im Auftrag")
+	}
+	num := func(i int) int { n, _ := strconv.Atoi(string(job[loc[2*i]:loc[2*i+1]])); return n }
+	wb, h, l := num(3), num(4), num(5)
+	if loc[1]+l > len(job) {
+		return nil, errors.New("BITMAP unvollständig")
+	}
+	zr, err := zlib.NewReader(bytes.NewReader(job[loc[1] : loc[1]+l]))
+	if err != nil {
+		return nil, err
+	}
+	raw, err := io.ReadAll(zr)
+	if err != nil {
+		return nil, err
+	}
+	if len(raw) != wb*h {
+		return nil, fmt.Errorf("BITMAP: %d statt %d Bytes", len(raw), wb*h)
+	}
+	return &Mono{W: wb * 8, H: h, Stride: wb, Bits: raw}, nil
+}

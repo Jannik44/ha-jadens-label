@@ -1,0 +1,55 @@
+name: JADENS Etikettendrucker
+version: "1.0.0"
+slug: jadens_label
+description: Druckt Versandlabels, PDFs, Bilder und Text-Etiketten auf dem JADENS 4×6-Thermodrucker per Bluetooth – aus Home Assistant und über das Netzwerk
+url: https://github.com/Jannik44/ha-jadens-label
+arch:
+  - aarch64
+  - amd64
+init: false
+startup: application
+boot: auto
+# Bluetooth-Sockets (RFCOMM) gibt es nur im Netzwerk des Hosts
+host_network: true
+host_dbus: true
+homeassistant_api: true
+ingress: true
+ingress_port: 8099
+panel_icon: mdi:printer-pos
+panel_title: Etiketten
+services:
+  - mqtt:want
+options:
+  mac: ""
+  density: 6
+  speed: 3
+  offset_x_mm: -1
+  offset_y_mm: 1
+  label_width_mm: 100
+  label_height_mm: 150
+  gap_mm: 2
+  margin_mm: 3
+  profile: auto
+  redraw_codes: true
+  raw9100: true
+  status_interval: 60
+schema:
+  mac: match(^(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?$)
+  channel: int(1,30)?
+  density: int(0,15)
+  speed: int(1,6)
+  offset_x_mm: float(-10,10)
+  offset_y_mm: float(-10,10)
+  label_width_mm: float(20,120)
+  label_height_mm: float(20,300)
+  gap_mm: float(0,10)
+  margin_mm: float(0,20)
+  profile: list(auto|fit|actual|crop)
+  redraw_codes: bool
+  raw9100: bool
+  status_interval: int(0,3600)
+  mqtt_host: str?
+  mqtt_port: port?
+  mqtt_user: str?
+  mqtt_password: password?
+  debug: bool?

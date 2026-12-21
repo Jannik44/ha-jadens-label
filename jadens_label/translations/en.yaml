@@ -1,0 +1,48 @@
+configuration:
+  mac:
+    name: Printer MAC address
+    description: Classic Bluetooth address (not the "_BLE" one). Leave empty to find a "JD-…" printer automatically
+  channel:
+    name: RFCOMM channel (optional)
+    description: Serial Bluetooth channel of the printer, 2 on the JD-668BT/268BT
+  density:
+    name: Print density
+    description: 0–15. 5–6 is right for the JD-668BT, higher values make barcodes bleed
+  speed:
+    name: Print speed
+    description: 1–6. Slower prints cleaner
+  offset_x_mm:
+    name: Horizontal offset (mm)
+    description: Negative = to the left. Use the test label – its frame should sit 2 mm from every edge
+  offset_y_mm:
+    name: Vertical offset (mm)
+    description: Positive = down
+  label_width_mm:
+    name: Label width (mm)
+  label_height_mm:
+    name: Label length (mm)
+  gap_mm:
+    name: Gap between labels (mm)
+  margin_mm:
+    name: Margin when fitting (mm)
+  profile:
+    name: Default profile
+    description: auto = print label-sized pages whole, otherwise (e.g. A4 shipping sheet) crop to the content · fit · actual · crop
+  redraw_codes:
+    name: Redraw 2D codes
+    description: Redraw Data Matrix and QR codes with whole printer dots after scaling (much easier to scan); every code is verified afterwards
+  raw9100:
+    name: Network printing on port 9100
+  status_interval:
+    name: Status poll (s)
+    description: 0 = only while printing
+  mqtt_host:
+    name: MQTT host (optional)
+  mqtt_port:
+    name: MQTT port (optional)
+  mqtt_user:
+    name: MQTT user (optional)
+  mqtt_password:
+    name: MQTT password (optional)
+  debug:
+    name: Debug (optional)

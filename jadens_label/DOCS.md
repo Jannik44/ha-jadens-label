@@ -1,0 +1,138 @@
+# JADENS Etikettendrucker
+
+Druckt auf einem JADENS 4×6-Thermodrucker (getestet: JD-268BT, meldet sich als `JD-668BT_XXXX`) per Bluetooth.
+
+Diese Wege gibt es:
+- Versandlabels als PDF
+- beliebige PDFs und Bilder
+- Text-Etiketten mit QR- und Barcodes
+
+Gedruckt wird aus der Oberfläche in der Seitenleiste, über die REST-API, über Port 9100 oder per `notify` aus Automationen.
+
+## Einrichtung
+
+1. Drucker einschalten. Koppeln ist **nicht** nötig.
+2. Add-on starten. Ohne eingetragene MAC sucht es einen Drucker namens „JD-…“ in Reichweite.
+3. In der Seitenleiste **Etiketten** öffnen und **Testetikett** drücken. Der Rahmen sollte rundum etwa 2 mm vom Rand liegen, sonst den Versatz anpassen (siehe unten).
+
+Voraussetzung: Der Bluetooth-Adapter des HA-Rechners muss **klassisches Bluetooth** (BR/EDR) können. Der Drucker druckt über den seriellen Bluetooth-Port (SPP), nicht über BLE. Bluetooth-Proxys (ESPHome, Shelly) können das nicht.
+
+## Drucken
+
+### Oberfläche (Seitenleiste „Etiketten“)
+PDF oder Bild hineinziehen. Die Vorschau erscheint sofort, darunter steht, was gemacht wurde, z. B. „Inhalt 198×92 mm ausgeschnitten, Datamatrix 44×44 neu gezeichnet, gedreht, Maßstab 73 %“. Dann **Drucken**. Im Reiter **Text** entstehen Text-Etiketten, im Reiter **URL** wird eine Datei aus dem Netz gedruckt.
+
+### REST-API (Port 8099, aus dem ganzen Netz)
+
+```bash
+curl -F file=@label.pdf http://homeassistant.local:8099/api/print
+curl -F file=@label.pdf -F profile=fit -F copies=2 http://homeassistant.local:8099/api/print
+curl -F url=https://beispiel.de/label.pdf http://homeassistant.local:8099/api/print
+curl -H 'Content-Type: application/json' -d '{"text":"# Kiste 12\nQR: kiste-12"}' http://homeassistant.local:8099/api/print
+curl http://homeassistant.local:8099/api/status
+```
+
+`/api/preview` nimmt dasselbe an und liefert die Vorschau als PNG (Base64) statt zu drucken.
+
+### Port 9100
+Wie ein klassischer Netzwerkdrucker. PDFs und Bilder werden gerastert, alles andere geht als rohes TSPL unverändert an den Drucker:
+
+```bash
+nc homeassistant.local 9100 < label.pdf
+```
+
+### Automationen
+Die Entität `notify.jadens_label_print` druckt Text-Etiketten:
+
+```yaml
+action: notify.send_message
+target:
+  entity_id: notify.jadens_label_print
+data:
+  message: |
+    # Werkstatt
+    Kiste 12: Schrauben M4
+    ---
+    QR: https://homeassistant.local:8123
+    BC: KISTE-012
+```
+
+| Zeile | Ergebnis |
+|---|---|
+| `# Text` | Überschrift (groß, fett) |
+| `QR: Inhalt` | QR-Code |
+| `BC: Inhalt` | Barcode (Code 128) mit Klartext |
+| `---` | Trennlinie |
+| sonst | normaler Text, wird umbrochen |
+
+Die Schrift wird automatisch so weit verkleinert, bis alles aufs Etikett passt.
+
+## Profile
+
+| Profil | Wirkung |
+|---|---|
+| **Automatisch** (`auto`) | Seite im Etikettenformat (100×150 mm oder 4×6″) → ganz drucken. Andere Seiten (z. B. A4-Versandschein) → nur den Inhalt ausschneiden. |
+| **Ganze Seite einpassen** (`fit`) | ganze Seite, gedreht falls Querformat, verkleinert oder vergrößert |
+| **Originalgröße** (`actual`) | 1:1, mittig |
+| **Inhalt zuschneiden** (`crop`) | immer nur den Inhalt |
+
+Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. Inhalt wird nur verkleinert, nie vergrößert, denn Frankierungen wie die Internetmarke gehören in Originalgröße.
+
+## 2D-Codes neu zeichnen
+
+Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen, z. B. 2,7 Druckpunkte. Manche Module werden dann 2, andere 3 Punkte breit, und der Code lässt sich kaum scannen. Das Add-on findet deshalb jeden Datamatrix- und QR-Code und tastet ihn in vierfacher Auflösung ab. Dann zeichnet es ihn mit **genau ganzzahligen Punkten pro Modul** neu und prüft das Ergebnis mit einem Decoder. Liefert der neu gezeichnete Code nicht denselben Inhalt, wird das Original gedruckt.
+
+- Gedruckt in Originalgröße wird ein Code nie kleiner, höchstens aufgerundet. Beispiel Internetmarke: 0,42 mm → 0,5 mm pro Modul.
+- Größer wird ein Code nur, wenn rundherum frei ist.
+
+## Optionen
+
+| Option | Standard | Bedeutung |
+|---|---|---|
+| `mac` | leer | Bluetooth-Adresse (die klassische, nicht die „_BLE“-Adresse). Leer = automatisch suchen |
+| `density` | 6 | Druckdichte 0–15. Ab 7 zerlaufen Barcodes |
+| `speed` | 3 | Geschwindigkeit 1–6 |
+| `offset_x_mm` | −1 | Versatz waagrecht, negativ = nach links |
+| `offset_y_mm` | 1 | Versatz senkrecht, positiv = nach unten |
+| `label_width_mm` / `label_height_mm` | 100 / 150 | Etikettengröße |
+| `gap_mm` | 2 | Abstand zwischen den Etiketten |
+| `margin_mm` | 3 | freier Rand beim Einpassen |
+| `profile` | auto | Standard-Profil (siehe oben) |
+| `redraw_codes` | an | 2D-Codes neu zeichnen |
+| `raw9100` | an | Druck über Port 9100 |
+| `status_interval` | 60 | Statusabfrage in Sekunden, 0 = nur beim Drucken |
+| `mqtt_*` | leer | nur für einen externen MQTT-Broker |
+| `debug` | aus | Bluetooth-Verkehr und Details zum Rendern ins Log |
+
+Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; das bleibt über Neustarts erhalten. Ändert man die Option in der Konfiguration, gilt wieder die Option.
+
+## Entitäten
+
+| Entität | ID | Hinweis |
+|---|---|---|
+| Status | `sensor.jadens_label_status` | bereit, druckt, Klappe offen, Papierstau, Papier leer, Pause, Fehler, nicht erreichbar |
+| Warteschlange | `sensor.jadens_label_queue` | offene Aufträge |
+| Gedruckte Etiketten | `sensor.jadens_label_labels_printed` | zählt dauerhaft |
+| Letzter Auftrag | `sensor.jadens_label_last_job` | Diagnose |
+| Bluetooth-Verbindung | `binary_sensor.jadens_label_connected` | Diagnose |
+| Testetikett drucken | `button.jadens_label_test_label` | Rahmen 2 mm vom Rand zum Kalibrieren |
+| Vorschub | `button.jadens_label_feed` | ein Etikett weiter |
+| Etikettenabstand kalibrieren | `button.jadens_label_calibrate` | misst den Abstand neu (schiebt einige Etiketten durch) |
+| Druckdichte / -geschwindigkeit | `number.jadens_label_density` / `_speed` | |
+| Standard-Profil | `select.jadens_label_profile` | |
+| Etikett drucken | `notify.jadens_label_print` | Text-Etiketten |
+
+## Protokollnotizen
+
+Alles am JD-668BT gemessen:
+- **Bluetooth:** klassisches SPP auf **RFCOMM-Kanal 2**, Koppeln nicht nötig. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
+- **Sprache:** TSPL. `SIZE 100 mm,150 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0` (das Etikett kommt lesbar heraus).
+- **Status:** `ESC !?` liefert ein Statusbyte: 0x00 bereit, 0x20 druckt, 0x01 Klappe, 0x02 Stau, 0x04 Papier.
+- **Bestätigung:** Nach `PRINT` antwortet der Drucker mit `ENDRECEIVE`.
+- **Durchsatz:** Bluetooth schafft nur ~5 KB/s. Unkomprimiert braucht ein volles 4×6-Etikett 120 KB (~27 s). Deshalb wird **komprimiert**: `BITMAP x,y,Breite,Höhe,3,<Länge>,<zlib-Daten>`, ~8 KB, ~5 s. In diesem Modus bedeutet Bit 1 = schwarz. LZO, rohes deflate und gzip werden vom Drucker angenommen, zeichnen aber nichts.
+
+## Bekannte Eigenheiten
+
+- **Abgebrochenes Bild:** Bricht die Verbindung mitten in einem Bild ab, wartet der Drucker auf die restlichen Bytes und reagiert auf nichts mehr. Das Add-on schickt beim nächsten Verbinden Füllbytes und `CLS`, ohne dabei zu drucken.
+- **Eine Verbindung:** Der Drucker nimmt nur eine Bluetooth-Verbindung gleichzeitig an. Das Add-on trennt deshalb nach 15 s Leerlauf, damit die Handy-App weiter funktioniert.
+- **Statusabfrage:** Bei ausgeschaltetem Drucker steht der Status auf „nicht erreichbar“. Der nächste Auftrag verbindet automatisch neu.

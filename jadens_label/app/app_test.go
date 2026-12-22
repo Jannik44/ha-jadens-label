@@ -3,6 +3,7 @@ package main
 import (
 	"bytes"
 	"encoding/json"
+	"errors"
 	"image/png"
 	"mime/multipart"
 	"net/http"
@@ -13,6 +14,8 @@ import (
 	"sync"
 	"testing"
 	"time"
+
+	"golang.org/x/sys/unix"
 )
 
 func TestParseMarkup(t *testing.T) {
@@ -170,6 +173,17 @@ func TestStatusPrintingDuringJob(t *testing.T) {
 	}
 	if !printing {
 		t.Errorf("Status „druckt“ nie gemeldet: %v", seen)
+	}
+}
+
+func TestRetrySkipsPrinterOff(t *testing.T) {
+	calls := 0
+	err := retry(func() error { calls++; return errPrinterOff })
+	if !errors.Is(err, errPrinterOff) || calls != 1 {
+		t.Errorf("ausgeschalteter Drucker: %d Versuche, Fehler %v", calls, err)
+	}
+	if !offErrno(unix.EHOSTDOWN) || offErrno(unix.ECONNREFUSED) {
+		t.Error("offErrno falsch")
 	}
 }
 

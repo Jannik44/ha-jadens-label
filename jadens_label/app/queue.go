@@ -2,10 +2,10 @@ package main
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
 	"log"
 	"os"
-	"strings"
 	"sync"
 	"time"
 )
@@ -125,6 +125,8 @@ type Queue struct {
 	status    string // letzter bekannter Druckerstatus
 	connected bool
 	statusAt  time.Time
+	lastOK    time.Time // letzte erfolgreiche Verbindung (Abfrage oder Druck)
+	lastPrint time.Time // Ende des letzten Druckauftrags
 }
 
 func newQueue(tr Transport, st *store, label func() LabelConfig) *Queue {
@@ -251,10 +253,34 @@ func (q *Queue) Run(statusEvery time.Duration) {
 func (q *Queue) PollStatus() {
 	b, err := q.tr.Status()
 	if err != nil {
+		q.mu.Lock()
+		was := q.status
+		q.mu.Unlock()
+		if was != stUnreachable {
+			log.Printf("Drucker: %v%s", err, q.sinceInfo())
+		}
 		q.setStatus(stUnreachable, false)
 		return
 	}
+	q.mu.Lock()
+	q.lastOK = time.Now()
+	q.mu.Unlock()
 	q.setStatus(decodeStatus(b), true)
+}
+
+// sinceInfo: Wie lange ist der letzte Druck bzw. die letzte Antwort her? Hilft zu
+// erkennen, ob sich der Drucker nach fester Zeit selbst abschaltet.
+func (q *Queue) sinceInfo() string {
+	q.mu.Lock()
+	defer q.mu.Unlock()
+	s := ""
+	if !q.lastPrint.IsZero() {
+		s += fmt.Sprintf(" – letzter Druck vor %s", time.Since(q.lastPrint).Round(time.Second))
+	}
+	if !q.lastOK.IsZero() {
+		s += fmt.Sprintf(", letzte Antwort vor %s", time.Since(q.lastOK).Round(time.Second))
+	}
+	return s
 }
 
 func (q *Queue) process(j *Job) {
@@ -278,6 +304,9 @@ func (q *Queue) process(j *Job) {
 		q.PollStatus()
 		return
 	}
+	q.mu.Lock()
+	q.lastPrint, q.lastOK = time.Now(), time.Now()
+	q.mu.Unlock()
 	log.Printf("Auftrag %d „%s“ gedruckt in %.1fs", j.ID, j.Name, j.Seconds)
 	q.setStatus(stReady, true)
 }
@@ -301,8 +330,8 @@ func (q *Queue) print(j *Job) error {
 
 func retry(f func() error) error {
 	err := f()
-	if err == nil || strings.Contains(err.Error(), "Zeitüberschreitung") {
-		return err // ausgeschalteter Drucker: nicht noch 10 s warten
+	if err == nil || errors.Is(err, errPrinterOff) {
+		return err // ausgeschalteter Drucker: nicht noch einmal warten
 	}
 	log.Printf("Neuer Versuch nach Fehler: %v", err)
 	time.Sleep(2 * time.Second)

@@ -33,6 +33,16 @@ type Transport interface {
 
 var errNoAck = errors.New("Drucker hat den Auftrag nicht bestätigt")
 
+// errPrinterOff: keine Bluetooth-Antwort. Beim JD-668BT heißt das fast immer: ausgeschaltet
+// (der Knopf leuchtet nicht). Er schaltet sich nach dem Einstecken nicht selbst ein, und
+// ein kurzer Druck auf den Knopf lässt ihn nur kurz anlaufen – zum Einschalten 2 s halten.
+var errPrinterOff = errors.New("Drucker antwortet nicht – ausgeschaltet? Zum Einschalten den Knopf 2 Sekunden halten")
+
+// offErrno: Fehler, die bedeuten, dass das Gerät per Funk nicht erreichbar ist.
+func offErrno(e unix.Errno) bool {
+	return e == unix.EHOSTDOWN || e == unix.EHOSTUNREACH || e == unix.ETIMEDOUT || e == unix.EINPROGRESS || e == unix.EAGAIN
+}
+
 // ------------------------------------------------------------ Bluetooth RFCOMM
 
 // rfcommPrinter spricht den Drucker über klassisches Bluetooth (SPP, RFCOMM) an.
@@ -44,13 +54,14 @@ type rfcommPrinter struct {
 	debug   bool
 	idle    time.Duration
 
-	mu        sync.Mutex
-	fd        int
-	lastUse   time.Time
-	needFlush int  // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
-	fallback  bool // Kanal 2 ist nur geraten (SDP fehlgeschlagen) – beim nächsten Fehler neu suchen
-	auto      bool // Kanal kommt per SDP (nicht vom Nutzer) – nach Verbindungsfehlern neu erfragen
-	timer     *time.Timer
+	mu         sync.Mutex
+	fd         int
+	lastUse    time.Time
+	needFlush  int  // so viele Bytes erwartet der Drucker noch von einem abgebrochenen BITMAP
+	fallback   bool // Kanal 2 ist nur geraten (SDP fehlgeschlagen) – beim nächsten Fehler neu suchen
+	auto       bool // Kanal kommt per SDP (nicht vom Nutzer) – nach Verbindungsfehlern neu erfragen
+	lastSDPErr error
+	timer      *time.Timer
 }
 
 func newRFCOMM(mac string, channel int, debug bool) *rfcommPrinter {
@@ -71,6 +82,11 @@ func (p *rfcommPrinter) resolveChannel() {
 		return
 	}
 	ch, err := lookupSerialChannel(p.mac)
+	if errors.Is(err, errPrinterOff) {
+		// ausgeschaltet: nicht raten, später erneut fragen
+		p.lastSDPErr = err
+		return
+	}
 	if err != nil {
 		log.Printf("Bluetooth: Kanalsuche per SDP fehlgeschlagen (%v) – versuche Kanal 2", err)
 		p.fallback = true
@@ -107,6 +123,9 @@ func (p *rfcommPrinter) connect() error {
 		return err
 	}
 	p.resolveChannel()
+	if p.channel == 0 {
+		return p.lastSDPErr // Drucker antwortet nicht einmal auf SDP
+	}
 	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.BTPROTO_RFCOMM)
 	if err != nil {
 		return fmt.Errorf("Bluetooth-Socket: %w (läuft das Add-on mit host_network?)", err)
@@ -122,12 +141,17 @@ func (p *rfcommPrinter) connect() error {
 		n, perr := unix.Poll(pfd, 10000)
 		if perr != nil || n == 0 {
 			unix.Close(fd)
-			return fmt.Errorf("Verbindung zu %s: Zeitüberschreitung (Drucker aus?)", p.mac)
+			p.retryChannel() // Kanal kann sich nach dem Einschalten geändert haben
+			return errPrinterOff
 		}
 		if soErr, _ := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR); soErr != 0 {
 			unix.Close(fd)
+			ch := p.channel
 			p.retryChannel()
-			return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, p.channel, unix.Errno(soErr))
+			if offErrno(unix.Errno(soErr)) {
+				return errPrinterOff
+			}
+			return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, ch, unix.Errno(soErr))
 		}
 	}
 	// ab hier blockierend mit Zeitlimits

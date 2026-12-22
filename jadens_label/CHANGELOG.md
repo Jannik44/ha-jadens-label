@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.3
+
+- **Ausgeschalteter Drucker wird erkannt:** Das Log meldet jetzt klar „Drucker antwortet nicht – ausgeschaltet? Zum Einschalten den Knopf 2 Sekunden halten“ statt „operation now in progress“ oder „host is down“. Dazu steht dort, wie lange der letzte Druck her ist.
+- **Kanal nach Zeitüberschreitung neu erfragen:** Nach einem Verbindungsversuch ins Leere blieb das Add-on bisher beim geratenen Kanal 2 hängen. Hatte der Drucker nach dem Einschalten Kanal 1, wurde er nicht mehr gefunden.
+- **Kein unnötiger zweiter Versuch:** Bei ausgeschaltetem Drucker wartet ein Auftrag nicht mehr doppelt.
+
 ## 1.1.2
 
 - **Fotos aus dem Druckdialog werden gerastert:** Handys schicken Bilder als PDF. Dort gab es bisher nur einen harten Schwellwert, ein Foto wurde zu einer fast schwarzen Fläche. Jetzt erkennt das Add-on Fotos auch im PDF und rastert sie (Floyd-Steinberg).

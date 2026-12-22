@@ -150,7 +150,7 @@ Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; d
 ## Protokollnotizen
 
 Alles am JD-668BT gemessen:
-- **Bluetooth:** klassisches SPP, Koppeln nicht nötig. Der Kanal **wechselt**: Der JD-668BT meldete per SDP mal Kanal 1, mal Kanal 2. Deshalb erfragt das Add-on ihn jedes Mal neu, auch nach Verbindungsfehlern, und man sollte die Option `channel` leer lassen. Das Add-on erfragt den Kanal per SDP. Dabei zählt die Dienstklasse „Serial Port“, denn der JD-668BT hat einen zweiten Dienst „WeChat“ (Kanal 23), der nur im Profil „Serial Port“ nennt. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
+- **Bluetooth:** klassisches SPP, Koppeln nicht nötig. Der Kanal **wechselt**: Der JD-668BT meldete per SDP mal Kanal 1, mal Kanal 2. Deshalb erfragt das Add-on ihn jedes Mal neu per SDP, auch nach Verbindungsfehlern, und man sollte die Option `channel` leer lassen. Dabei zählt die Dienstklasse „Serial Port“, denn der JD-668BT hat einen zweiten Dienst „WeChat“ (Kanal 23), der nur im Profil „Serial Port“ nennt. Der BLE-Teil („…_BLE“) ist mit MTU 23 zu langsam für Bilder.
 - **Sprache:** TSPL. `SIZE 100 mm,150 mm`, `GAP 2 mm,0 mm`, `DIRECTION 0` (das Etikett kommt lesbar heraus).
 - **Status:** `ESC !?` liefert ein Statusbyte: 0x00 bereit, 0x20 druckt, 0x01 Klappe, 0x02 Stau, 0x04 Papier.
 - **Bestätigung:** Nach `PRINT` antwortet der Drucker mit `ENDRECEIVE`.
@@ -164,6 +164,8 @@ Alles am JD-668BT gemessen:
 - **Ränder:** Gemeldet wird 1 mm Rand. Bei 0 mm erzeugt CUPS (cups-filters 2.0) einen fehlerhaften Standard-Papiernamen und der Filter stürzt ab.
 
 ## Bekannte Eigenheiten
+
+- **Einschalten:** Den Knopf **2 Sekunden halten**. Ein kurzer Druck lässt den Drucker nur kurz anlaufen, er klickt und geht wieder aus. Nach dem Einstecken des Netzteils bleibt er aus. Ist er aus, meldet das Add-on „nicht erreichbar“, und der nächste Auftrag verbindet nach dem Einschalten automatisch.
 
 - **Abgebrochenes Bild:** Bricht die Verbindung mitten in einem Bild ab, wartet der Drucker auf die restlichen Bytes und reagiert auf nichts mehr. Das Add-on schickt beim nächsten Verbinden Füllbytes und `CLS`, ohne dabei zu drucken.
 - **Eine Verbindung:** Der Drucker nimmt nur eine Bluetooth-Verbindung gleichzeitig an. Das Add-on trennt deshalb nach 15 s Leerlauf, damit die Handy-App weiter funktioniert.

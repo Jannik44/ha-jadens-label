@@ -200,6 +200,9 @@ func lookupSerialChannel(mac string) (int, error) {
 		l2[i] = addr[5-i]
 	}
 	if err := unix.Connect(fd, &unix.SockaddrL2{PSM: 1, Addr: l2}); err != nil {
+		if e, ok := err.(unix.Errno); ok && offErrno(e) {
+			return 0, errPrinterOff
+		}
 		return 0, fmt.Errorf("SDP-Verbindung: %w", err)
 	}
 	var all []byte

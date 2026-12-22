@@ -175,3 +175,46 @@ func (a *autoTransport) Close() {
 		a.inner.Close()
 	}
 }
+
+// bluezDevice liest den Zustand des Druckers aus BlueZ (für Diagnose und um hängende
+// Verbindungsreste zu lösen).
+type bluezState struct {
+	Known, Connected, Paired bool
+	Path                     dbus.ObjectPath
+}
+
+func bluezDevice(mac string) (bluezState, error) {
+	conn, err := dbus.ConnectSystemBus()
+	if err != nil {
+		return bluezState{}, err
+	}
+	defer conn.Close()
+	var objs map[dbus.ObjectPath]map[string]map[string]dbus.Variant
+	if err := conn.Object("org.bluez", "/").Call("org.freedesktop.DBus.ObjectManager.GetManagedObjects", 0).Store(&objs); err != nil {
+		return bluezState{}, err
+	}
+	for path, ifs := range objs {
+		dev, ok := ifs["org.bluez.Device1"]
+		if !ok {
+			continue
+		}
+		if addr, _ := dev["Address"].Value().(string); !strings.EqualFold(addr, mac) {
+			continue
+		}
+		st := bluezState{Known: true, Path: path}
+		st.Connected, _ = dev["Connected"].Value().(bool)
+		st.Paired, _ = dev["Paired"].Value().(bool)
+		return st, nil
+	}
+	return bluezState{}, nil
+}
+
+// bluezDisconnect trennt eine hängende Verbindung zum Gerät.
+func bluezDisconnect(path dbus.ObjectPath) error {
+	conn, err := dbus.ConnectSystemBus()
+	if err != nil {
+		return err
+	}
+	defer conn.Close()
+	return conn.Object("org.bluez", path).Call("org.bluez.Device1.Disconnect", 0).Err
+}

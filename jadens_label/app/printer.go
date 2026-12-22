@@ -154,6 +154,7 @@ type rfcommPrinter struct {
 	fallback   bool // Kanal 2 ist nur geraten (SDP fehlgeschlagen) – beim nächsten Fehler neu suchen
 	auto       bool // Kanal kommt per SDP (nicht vom Nutzer) – nach Verbindungsfehlern neu erfragen
 	lastSDPErr error
+	lastHeal   time.Time // letzter Versuch, einen hängenden Verbindungsrest zu lösen
 	timer      *time.Timer
 }
 
@@ -217,6 +218,7 @@ func (p *rfcommPrinter) connect() error {
 	}
 	p.resolveChannel()
 	if p.channel == 0 {
+		p.heal(p.lastSDPErr)
 		return p.lastSDPErr // Drucker antwortet nicht einmal auf SDP
 	}
 	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, unix.BTPROTO_RFCOMM)
@@ -228,6 +230,7 @@ func (p *rfcommPrinter) connect() error {
 		ch := p.channel
 		p.retryChannel() // Kanal kann sich nach dem Einschalten geändert haben
 		if unreachable(err) {
+			p.heal(err)
 			return err
 		}
 		return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, ch, err)
@@ -259,6 +262,29 @@ func (p *rfcommPrinter) flush() {
 	}
 	p.needFlush = 0
 	p.drain()
+}
+
+// heal: Kommt keine Verbindung zustande, obwohl der Drucker per Funk da ist, kann auf dem
+// HA-Rechner ein halb offener Verbindungsrest hängen (BlueZ meldet „verbunden“, aber nichts
+// geht durch). Dann wird er getrennt – höchstens alle 5 Minuten.
+func (p *rfcommPrinter) heal(cause error) {
+	if !errors.Is(cause, errNoConnect) || time.Since(p.lastHeal) < 5*time.Minute {
+		return
+	}
+	p.lastHeal = time.Now()
+	st, err := bluezDevice(p.mac)
+	if err != nil {
+		log.Printf("Bluetooth: BlueZ nicht abfragbar: %v", err)
+		return
+	}
+	log.Printf("Bluetooth: BlueZ kennt den Drucker: %v, verbunden: %v, gekoppelt: %v", st.Known, st.Connected, st.Paired)
+	if st.Connected {
+		if err := bluezDisconnect(st.Path); err != nil {
+			log.Printf("Bluetooth: Trennen fehlgeschlagen: %v", err)
+			return
+		}
+		log.Printf("Bluetooth: hängende Verbindung getrennt – nächster Versuch verbindet neu")
+	}
 }
 
 // retryChannel: Beim nächsten Versuch den Kanal wieder per SDP erfragen. Der JD-668BT

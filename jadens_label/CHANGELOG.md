@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.1.5
+
+- **Hängende Bluetooth-Verbindung lösen:** Ist der Drucker per Funk da, die Verbindung kommt aber nicht zustande, fragt das Add-on BlueZ nach dem Zustand und schreibt ihn ins Log. Meldet BlueZ eine noch offene Verbindung, wird sie getrennt, damit der nächste Versuch frisch verbindet (höchstens alle 5 Minuten).
+
 ## 1.1.4
 
 - **Verbindung trotz Unterbrechungen:** Die Kanalsuche brach gelegentlich mit „interrupted system call“ ab. Signale der Go-Laufzeit unterbrachen den Verbindungsaufbau, und das Add-on riet dann Kanal 2. Verbindungsaufbau, Lesen und Schreiben warten Unterbrechungen jetzt ab.

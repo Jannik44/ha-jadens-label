@@ -38,6 +38,8 @@ const (
 	profDialog = "dialog"
 	// profCropFit: Inhalt ausschneiden und auch vergrößern
 	profCropFit = "cropfit"
+	// profCropAny: Inhalt ausschneiden und ganz einpassen (Bilder ohne echte Größe)
+	profCropAny = "cropany"
 )
 
 // resolveProfile entscheidet für eine Seite, was „auto“ bzw. „dialog“ bedeutet.
@@ -464,8 +466,13 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 		}
 		return r.W * r.H / float64(w*h)
 	})
+	if dpi == 0 && prof == profCrop {
+		// Ein PNG/GIF/JPEG hat keine echte Größe – „höchstens 100 %“ (gedacht für
+		// Frankierungen in PDFs) ließe ein kleines Bild winzig (388×498 px → 48×62 mm).
+		prof = profCropAny
+	}
 	area := rect{0, 0, float64(w), float64(h)}
-	if prof == profCrop || prof == profCropFit {
+	if prof == profCrop || prof == profCropFit || prof == profCropAny {
 		if r, ok := contentBox(g, px); ok {
 			area = r
 			pg.Notes = append(pg.Notes, "Inhalt ausgeschnitten")

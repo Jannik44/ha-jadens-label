@@ -13,7 +13,7 @@ Gedruckt wird aus dem **Druckdialog** jedes Handys oder PCs (AirPrint/IPP), aus 
 
 1. Drucker einschalten. Koppeln ist **nicht** nötig.
 2. Add-on starten. Ohne eingetragene MAC sucht es einen Drucker namens „JD-…“ oder „JADENS…“ in Reichweite (ersatzweise ein Gerät mit Bluetooth-Geräteklasse „Drucker“). Den RFCOMM-Kanal erfragt es beim Drucker selbst.
-3. In der Seitenleiste **Etiketten** öffnen und **Testetikett** drücken. Der Rahmen sollte rundum etwa 2 mm vom Rand liegen, sonst den Versatz anpassen (siehe unten). Jeder Drucker sitzt etwas anders: Am JD-668BT des Autors passen −1 mm waagrecht und +1 mm senkrecht.
+3. Auf der Add-on-Seite **„In der Seitenleiste anzeigen“** einschalten. Home Assistant lässt das bei Add-ons standardmäßig aus. Danach in der Seitenleiste **Etiketten** öffnen und **Testetikett** drücken. Der Rahmen sollte rundum etwa 2 mm vom Rand liegen, sonst den Versatz anpassen (siehe unten). Jeder Drucker sitzt etwas anders: Am JD-668BT des Autors passen −1 mm waagrecht und +1 mm senkrecht.
 4. **Kommt das Testetikett leer heraus**, versteht der Drucker den komprimierten Bildmodus nicht. Dann die Option **Bildkompression** auf `none` stellen. Das ist langsamer (~25 s pro Etikett), entspricht aber dem TSPL-Standard.
 
 Voraussetzung: Der Bluetooth-Adapter des HA-Rechners muss **klassisches Bluetooth** (BR/EDR) können. Der Drucker druckt über den seriellen Bluetooth-Port (SPP), nicht über BLE. Bluetooth-Proxys (ESPHome, Shelly) können das nicht.
@@ -94,6 +94,8 @@ Die Schrift wird automatisch so weit verkleinert, bis alles aufs Etikett passt.
 | **Ganze Seite einpassen** (`fit`) | ganze Seite, gedreht falls Querformat, verkleinert oder vergrößert |
 | **Originalgröße** (`actual`) | 1:1, mittig |
 | **Inhalt zuschneiden** (`crop`) | immer nur den Inhalt |
+
+Bilder (PNG, GIF, JPEG) haben keine echte Größe in Millimetern. Sie werden deshalb immer aufs Etikett eingepasst, also auch vergrößert.
 
 Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. Inhalt wird nur verkleinert, nie vergrößert, denn Frankierungen wie die Internetmarke gehören in Originalgröße.
 

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.6
+
+- **Kleine Bilder werden vergrößert:** PNG, GIF und JPEG haben keine echte Größe in Millimetern. Bisher galt dafür „höchstens 100 %“, also ein Bildpunkt pro Druckpunkt, und ein Handybild mit 388×498 Bildpunkten kam nur 48×62 mm groß heraus. Jetzt werden solche Bilder aufs Etikett eingepasst. PDFs bleiben bei „höchstens 100 %“, damit Frankierungen in Originalgröße gedruckt werden.
+- **Doku:** Hinweis auf „In der Seitenleiste anzeigen“ und auf das Einschalten des Druckers (Knopf 2 s halten).
+
 ## 1.1.5
 
 - **Hängende Bluetooth-Verbindung lösen:** Ist der Drucker per Funk da, die Verbindung kommt aber nicht zustande, fragt das Add-on BlueZ nach dem Zustand und schreibt ihn ins Log. Meldet BlueZ eine noch offene Verbindung, wird sie getrennt, damit der nächste Versuch frisch verbindet (höchstens alle 5 Minuten).

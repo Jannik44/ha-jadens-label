@@ -128,6 +128,33 @@ func TestPDFPhotoIsDithered(t *testing.T) {
 	}
 }
 
+// Ein kleines Bild ohne Größenangabe (wie das 388×498-GIF vom Handy) wird aufs Etikett
+// vergrößert, nicht in 1:1-Bildpunkten klein gedruckt.
+func TestSmallImageIsEnlarged(t *testing.T) {
+	g := whiteGray(388, 498)
+	for i := range g.Pix {
+		g.Pix[i] = uint8(i % 251) // fotoartig
+	}
+	var b bytes.Buffer
+	png.Encode(&b, g)
+	pages, err := RenderDocument(b.Bytes(), profAuto, testLayout)
+	if err != nil {
+		t.Fatal(err)
+	}
+	m := pages[0].Mono
+	x0, y0, x1, y1 := m.W, m.H, 0, 0
+	for y := 0; y < m.H; y++ {
+		for x := 0; x < m.W; x++ {
+			if m.Get(x, y) {
+				x0, y0, x1, y1 = min(x0, x), min(y0, y), max(x1, x), max(y1, y)
+			}
+		}
+	}
+	if w := x1 - x0; w < 700 {
+		t.Errorf("Bild nur %d Punkte breit (%v) – soll aufs Etikett eingepasst werden", w, pages[0].Notes)
+	}
+}
+
 func TestRenderRejectsUnknown(t *testing.T) {
 	if _, err := RenderDocument([]byte("hallo"), profAuto, testLayout); err == nil {
 		t.Error("Text ohne Format akzeptiert")

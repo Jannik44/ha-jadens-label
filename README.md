@@ -4,7 +4,7 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.1.5-blue)
+![Version](https://img.shields.io/badge/version-1.1.6-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
@@ -56,8 +56,9 @@
    *Settings → Add-ons → Add-on Store → ⋮ → Repositories* →
    enter `https://github.com/Jannik44/ha-jadens-label`
 2. Install **JADENS Etikettendrucker** *(built on your HA device the first time – takes a few minutes)*
-3. Switch on the printer and hit **Start** – it is found automatically (name `JD-…`/`JADENS…` or Bluetooth class *printer*; the RFCOMM channel is looked up via SDP), or enter its MAC address
-4. Print a **test label** and adjust `offset_x_mm`/`offset_y_mm` until its frame sits 2 mm from every edge. If the label comes out **blank**, your model doesn't understand the compressed bitmap mode – set `compression: none`
+3. Switch on *Show in sidebar* on the add-on page (Home Assistant leaves it off by default) – the web UI then appears as **Etiketten** in the sidebar
+4. Switch on the printer (hold the button for 2 s) and hit **Start** – it is found automatically (name `JD-…`/`JADENS…` or Bluetooth class *printer*; the RFCOMM channel is looked up via SDP), or enter its MAC address
+5. Print a **test label** and adjust `offset_x_mm`/`offset_y_mm` until its frame sits 2 mm from every edge. If the label comes out **blank**, your model doesn't understand the compressed bitmap mode – set `compression: none`
 
 > ⚠️ The add-on needs a Bluetooth adapter **with Classic Bluetooth (BR/EDR)** in the Home Assistant host. The printer prints over Classic SPP; ESPHome/Shelly Bluetooth proxies only do BLE and can't be used.
 

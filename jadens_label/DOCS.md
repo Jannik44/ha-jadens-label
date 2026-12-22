@@ -97,7 +97,7 @@ Die Schrift wird automatisch so weit verkleinert, bis alles aufs Etikett passt.
 
 Bilder (PNG, GIF, JPEG) haben keine echte Größe in Millimetern. Sie werden deshalb immer aufs Etikett eingepasst, also auch vergrößert.
 
-Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. Inhalt wird nur verkleinert, nie vergrößert, denn Frankierungen wie die Internetmarke gehören in Originalgröße.
+Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. PDF-Inhalt wird dabei nur verkleinert, nie vergrößert, denn Frankierungen wie die Internetmarke gehören in Originalgröße.
 
 ## 2D-Codes neu zeichnen
 

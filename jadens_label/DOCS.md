@@ -90,20 +90,20 @@ Die Schrift wird automatisch so weit verkleinert, bis alles aufs Etikett passt.
 
 | Profil | Wirkung |
 |---|---|
-| **Automatisch** (`auto`) | Seite im Etikettenformat (100×150 mm oder 4×6″) → ganz drucken. Andere Seiten (z. B. A4-Versandschein) → nur den Inhalt ausschneiden. |
+| **Automatisch** (`auto`) | Seite im Etikettenformat (100×150 mm oder 4×6″) → ganz drucken. Andere Seiten (z. B. A4-Versandschein) → nur den Inhalt ausschneiden, bei Bedarf verkleinern, höchstens auf 130 % vergrößern. |
 | **Ganze Seite einpassen** (`fit`) | ganze Seite, gedreht falls Querformat, verkleinert oder vergrößert |
 | **Originalgröße** (`actual`) | 1:1, mittig |
 | **Inhalt zuschneiden** (`crop`) | immer nur den Inhalt |
 
 Bilder (PNG, GIF, JPEG) haben keine echte Größe in Millimetern. Sie werden deshalb immer aufs Etikett eingepasst, also auch vergrößert.
 
-Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. PDF-Inhalt wird dabei nur verkleinert, nie vergrößert, denn Frankierungen wie die Internetmarke gehören in Originalgröße.
+Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. PDF-Inhalt wird dabei bei Bedarf verkleinert und höchstens auf **130 %** vergrößert, wenn auf dem Etikett Platz ist.
 
 ## 2D-Codes neu zeichnen
 
 Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen, z. B. 2,7 Druckpunkte. Manche Module werden dann 2, andere 3 Punkte breit, und der Code lässt sich kaum scannen. Das Add-on findet deshalb jeden Datamatrix- und QR-Code und tastet ihn in vierfacher Auflösung ab. Dann zeichnet es ihn mit **genau ganzzahligen Punkten pro Modul** neu und prüft das Ergebnis mit einem Decoder. Liefert der neu gezeichnete Code nicht denselben Inhalt, wird das Original gedruckt.
 
-- Gedruckt in Originalgröße wird ein Code nie kleiner, höchstens aufgerundet. Beispiel Internetmarke: 0,42 mm → 0,5 mm pro Modul.
+- Ab Originalgröße (≥ 100 %) wird ein Code nie kleiner als im Original, notfalls wird aufgerundet.
 - Größer wird ein Code nur, wenn rundherum frei ist.
 
 ## Optionen

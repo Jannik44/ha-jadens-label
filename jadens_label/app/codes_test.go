@@ -52,7 +52,7 @@ func TestRegenerateDatamatrixAndQR(t *testing.T) {
 	drawCode(t, hi, qrcode.NewQRCodeWriter(), gozxing.BarcodeFormat_QR_CODE, qrText, 900, 120, 2.6*k)
 
 	target := Threshold(resizeGray(hi, 400, 225), 128)
-	notes := regenerateCodes(target, hi, k, false, true)
+	notes := regenerateCodes(target, hi, k, 0, true)
 	if len(notes) != 2 {
 		t.Fatalf("erwartet 2 neu gezeichnete Codes, Notizen: %v", notes)
 	}
@@ -83,5 +83,31 @@ func TestFindCandidatesIgnoresText(t *testing.T) {
 	}
 	if c := findCandidates(m); len(c) != 0 {
 		t.Fatalf("Textzeile als Code erkannt: %v", c)
+	}
+}
+
+// Wird ein Code beim Neuzeichnen kleiner (4,4 → 4 Punkte/Modul), dürfen keine Reste des
+// alten als Rand stehen bleiben – sonst ist die Ruhezone kaputt (bei 130 % passiert).
+func TestRegenerateShrinkingLeavesNoRemnants(t *testing.T) {
+	const k = 4.0
+	hi := whiteGray(900, 900)
+	text := "Frankierung 26x26 Test 0123456789"
+	n := drawCode(t, hi, datamatrix.NewDataMatrixWriter(), gozxing.BarcodeFormat_DATA_MATRIX, text, 200, 200, 4.4*k)
+	target := Threshold(resizeGray(hi, 225, 225), 128)
+	notes := regenerateCodes(target, hi, k, 0, true)
+	if len(notes) != 1 || !strings.Contains(notes[0], "→ 4 Punkte") {
+		t.Fatalf("erwartet Neuzeichnen auf 4 Punkte: %v", notes)
+	}
+	// Ruhezone: Ring von 2 Punkten um das neue Symbol muss weiß sein
+	size := n * 4
+	cx, cy := (200+float64(n)*4.4*k/2)/k, (200+float64(n)*4.4*k/2)/k
+	x0, y0 := int(cx)-size/2, int(cy)-size/2
+	for y := y0 - 6; y < y0+size+6; y++ {
+		for x := x0 - 6; x < x0+size+6; x++ {
+			inside := x >= x0-1 && x < x0+size+1 && y >= y0-1 && y < y0+size+1
+			if !inside && target.Get(x, y) {
+				t.Fatalf("Rest des alten Codes bei %d,%d (Symbol %d,%d %d×%d)", x, y, x0, y0, size, size)
+			}
+		}
 	}
 }

@@ -154,8 +154,8 @@ func placement(cw, ch float64, profile string, lay Layout) (rotate bool, scale f
 	}
 	scale = math.Min(bw/cw, bh/ch)
 	switch {
-	case (profile == profCrop || profile == profAuto) && scale > 1:
-		scale = 1 // nur verkleinern: Frankierungen (z. B. Internetmarke) gehören in Originalgröße
+	case (profile == profCrop || profile == profAuto) && scale > maxEnlarge:
+		scale = maxEnlarge // höchstens 130 %: kleine Labels füllen das Etikett besser, ohne aufgeblasen zu wirken
 	case profile == profCropFit:
 		// Höchstens die Verkleinerung des Druckdialogs rückgängig machen: Der Client hat
 		// eine A4-Hochformatseite aufs Etikett gestaucht. So kommen Versandlabels und
@@ -166,6 +166,10 @@ func placement(cw, ch float64, profile string, lay Layout) (rotate bool, scale f
 	}
 	return rotate, scale
 }
+
+// maxEnlarge: So weit dürfen ausgeschnittene PDF-Inhalte im Profil „Automatisch“ wachsen,
+// wenn auf dem Etikett Platz ist (Wunsch des Nutzers, vorher 100 %).
+const maxEnlarge = 1.3
 
 // a4Undo: Kehrwert des Faktors, mit dem ein Druckdialog A4 hochkant aufs Etikett verkleinert.
 func a4Undo(lay Layout) float64 {
@@ -362,7 +366,7 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 		if k >= 2 {
 			hi, err := renderCrop(pdf, n, dpi*k, int(float64(x)*k), int(float64(y)*k), int(float64(w)*k), int(float64(h)*k))
 			if err == nil {
-				pg.Notes = append(pg.Notes, regenerateCodes(content, hi, k, scale > 0.99, lay.Debug)...)
+				pg.Notes = append(pg.Notes, regenerateCodes(content, hi, k, scale, lay.Debug)...)
 			} else {
 				log.Printf("Hochauflösende Kopie fehlgeschlagen: %v", err)
 			}
@@ -495,7 +499,7 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 	} else {
 		content = Threshold(small, 128)
 		if lay.Codes && f < 0.67 {
-			pg.Notes = append(pg.Notes, regenerateCodes(content, sub, 1/f, false, lay.Debug)...)
+			pg.Notes = append(pg.Notes, regenerateCodes(content, sub, 1/f, 0, lay.Debug)...)
 		}
 	}
 	if rot {

@@ -69,6 +69,22 @@ func TestA4UndoCapsDialogEnlargement(t *testing.T) {
 	}
 }
 
+// Ein kleines PDF-Label (Einschreiben 96×54 mm) wird bis 130 % vergrößert, nicht mehr.
+func TestAutoEnlargesUpTo130(t *testing.T) {
+	_, s := placement(96*8, 54*8, profCrop, testLayout)
+	if s < 1.299 || s > 1.3001 {
+		t.Errorf("Maßstab %.3f, erwartet 1,3", s)
+	}
+	_, s = placement(30*8, 20*8, profCrop, testLayout) // ganz klein: trotzdem nur 130 %
+	if s > 1.3001 {
+		t.Errorf("Maßstab %.3f über 130 %%", s)
+	}
+	_, s = placement(1567, 630, profCrop, testLayout) // GLS: bleibt verkleinert
+	if s > 0.75 {
+		t.Errorf("GLS-Maßstab %.3f", s)
+	}
+}
+
 func TestLabelLike(t *testing.T) {
 	if !labelLike(283.5, 425.2, testLayout) || !labelLike(288, 432, testLayout) || !labelLike(425, 283, testLayout) {
 		t.Error("100×150 mm / 4×6 Zoll nicht als Etikettenformat erkannt")

@@ -1,5 +1,11 @@
 # Changelog
 
+## 1.1.7
+
+- **Kleine Labels etwas größer:** Im Profil „Automatisch“ werden ausgeschnittene PDF-Labels jetzt bis **130 %** vergrößert, wenn auf dem Etikett Platz ist. Vorher galt höchstens 100 %. Ein Einschreiben (96×54 mm) kommt so mit 130 % heraus, GLS-Labels werden wie bisher verkleinert.
+- **Fehler behoben – verkleinerte Codes:** Wurde ein Code beim Neuzeichnen kleiner als vorher (z. B. 4,4 → 4 Punkte pro Modul), blieben Reste des alten Codes als Rand stehen. Die Ruhezone war damit kaputt, und Scanner fanden den Code nicht. Jetzt wird die alte Fläche mit gelöscht. Die Gegenprobe prüft den Code zusätzlich im fertigen Etikett mit seiner Umgebung.
+- **Codemodule nur bei Bedarf aufgerundet:** Aufgerundet wird nur noch, wenn ein Code sonst kleiner als im Original würde.
+
 ## 1.1.6
 
 - **Kleine Bilder werden vergrößert:** PNG, GIF und JPEG haben keine echte Größe in Millimetern. Bisher galt dafür „höchstens 100 %“, also ein Bildpunkt pro Druckpunkt, und ein Handybild mit 388×498 Bildpunkten kam nur 48×62 mm groß heraus. Jetzt werden solche Bilder aufs Etikett eingepasst. PDFs bleiben bei „höchstens 100 %“, damit Frankierungen in Originalgröße gedruckt werden.

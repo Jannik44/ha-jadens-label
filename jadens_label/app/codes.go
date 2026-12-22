@@ -189,12 +189,13 @@ func decodeGray(img image.Image, r gozxing.Reader) (*gozxing.Result, *gozxing.Bi
 
 // regenerateCodes zeichnet alle erkannten 2D-Codes in m neu. hi ist dieselbe
 // Fläche k-mal so hoch aufgelöst. Liefert Notizen für das Protokoll.
-// keepSize: Das Dokument wird in Originalgröße gedruckt – dann werden Codes nie
-// verkleinert (Frankiercodes haben Mindestmodulgrößen), sondern höchstens aufgerundet.
-func regenerateCodes(m *Mono, hi *image.Gray, k float64, keepSize, debug bool) []string {
+// scale: Maßstab des Dokuments. Ab Originalgröße (≥ 100 %) wird ein Code nie kleiner
+// als im Original (Frankiercodes haben Mindestmodulgrößen) – dann wird notfalls aufgerundet.
+// 0 = unbekannt (Bilder ohne Größe).
+func regenerateCodes(m *Mono, hi *image.Gray, k, scale float64, debug bool) []string {
 	var notes []string
 	for _, c := range findCandidates(m) {
-		note, ok := regenerateOne(m, hi, k, c, keepSize, debug)
+		note, ok := regenerateOne(m, hi, k, c, scale, debug)
 		if note != "" && (ok || debug) {
 			notes = append(notes, note)
 		}
@@ -202,7 +203,7 @@ func regenerateCodes(m *Mono, hi *image.Gray, k float64, keepSize, debug bool) [
 	return notes
 }
 
-func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, keepSize, debug bool) (string, bool) {
+func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, scale float64, debug bool) (string, bool) {
 	size := max(c.x1-c.x0, c.y1-c.y0)
 	pad := size/5 + 4
 	ox, oy := int(float64(c.x0-pad)*k), int(float64(c.y0-pad)*k)
@@ -238,7 +239,7 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, keepSize, de
 		// Modulgröße wählen: gerundet; bei Originalgröße nie kleiner als vorher.
 		// Größer werden darf ein Code nur, wenn rundherum frei ist.
 		choices := []int{int(math.Round(dots))}
-		if keepSize && float64(choices[0]) < dots-0.05 {
+		if scale >= 0.99 && float64(choices[0]) < dots/scale-0.05 { // kleiner als im Original
 			choices = []int{int(math.Ceil(dots)), choices[0]}
 		}
 		mod := 0
@@ -277,6 +278,9 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, keepSize, de
 		sz := mod * n
 		x0, y0 := int(math.Round(ocx-float64(sz)/2)), int(math.Round(ocy-float64(sz)/2))
 		backup := m.Clone()
+		// alte und neue Fläche leeren: Wird der Code kleiner, blieben sonst Reste des alten
+		// als Rand stehen und zerstörten die Ruhezone (bei 130 % gesehen, 4,4 → 4 Punkte)
+		m.Fill(int(math.Floor(old.X))-1, int(math.Floor(old.Y))-1, int(math.Ceil(old.X+old.W))+1, int(math.Ceil(old.Y+old.H))+1, false)
 		m.Fill(x0-1, y0-1, x0+sz+1, y0+sz+1, false)
 		for r := 0; r < n; r++ {
 			for col := 0; col < n; col++ {
@@ -299,6 +303,17 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, keepSize, de
 		ok := false
 		if r2, _, err := decodeGray(resizeNearest(check.Image(), 2), kind.reader); err == nil && r2.GetText() == text {
 			ok = true
+		}
+		// zweite Probe: im fertigen Etikett mit echter Umgebung (2 Module Ruhezone)
+		if ok {
+			qz := 2 * mod
+			sub := grayCrop(m.Image(), x0-qz, y0-qz, x0+sz+qz, y0+sz+qz)
+			if sub == nil {
+				ok = false
+			} else if r3, _, err := decodeGray(resizeNearest(sub, 2), kind.reader); err != nil || r3.GetText() != text {
+				ok = false
+				log.Printf("%s %d×%d: im Etikett mit Umgebung nicht lesbar – Original bleibt", kind.name, n, n)
+			}
 		}
 		if debug {
 			log.Printf("%s %d×%d: Vorlage %.0f,%.0f %.0f×%.0f px (k=%.1f), %.2f → %d Punkte/Modul, Ziel %d,%d", kind.name, n, n, box.X, box.Y, box.W, box.H, k, dots, mod, x0, y0)

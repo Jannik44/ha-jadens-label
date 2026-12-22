@@ -38,9 +38,102 @@ var errNoAck = errors.New("Drucker hat den Auftrag nicht bestätigt")
 // ein kurzer Druck auf den Knopf lässt ihn nur kurz anlaufen – zum Einschalten 2 s halten.
 var errPrinterOff = errors.New("Drucker antwortet nicht – ausgeschaltet? Zum Einschalten den Knopf 2 Sekunden halten")
 
-// offErrno: Fehler, die bedeuten, dass das Gerät per Funk nicht erreichbar ist.
+// connectTimeout baut eine Verbindung nicht blockierend mit Zeitlimit auf und lässt den
+// Socket danach blockierend zurück. Unterbrechungen (EINTR) durch Signale der
+// Go-Laufzeit werden abgewartet statt als Fehler gewertet – sonst meldete die
+// Kanalsuche gelegentlich „interrupted system call“ und riet Kanal 2.
+func connectTimeout(fd int, sa unix.Sockaddr, timeout time.Duration) error {
+	flags, err := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
+	if err != nil {
+		return err
+	}
+	unix.FcntlInt(uintptr(fd), unix.F_SETFL, flags|unix.O_NONBLOCK)
+	defer unix.FcntlInt(uintptr(fd), unix.F_SETFL, flags&^unix.O_NONBLOCK)
+	err = unix.Connect(fd, sa)
+	for err == unix.EINTR {
+		err = unix.Connect(fd, sa) // erneut: liefert EALREADY/EINPROGRESS oder das Ergebnis
+	}
+	switch err {
+	case nil, unix.EISCONN:
+		return nil
+	case unix.EINPROGRESS, unix.EALREADY:
+	default:
+		if e, ok := err.(unix.Errno); ok && offErrno(e) {
+			return errPrinterOff
+		}
+		if err == unix.ETIMEDOUT {
+			return errNoConnect
+		}
+		return err
+	}
+	deadline := time.Now().Add(timeout)
+	for {
+		left := time.Until(deadline)
+		if left <= 0 {
+			return errNoConnect
+		}
+		pfd := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
+		n, err := unix.Poll(pfd, int(left.Milliseconds())+1)
+		if err == unix.EINTR {
+			continue
+		}
+		if err != nil {
+			return err
+		}
+		if n == 0 {
+			continue // Zeit abgelaufen – oben erkannt
+		}
+		break
+	}
+	soErr, err := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR)
+	if err != nil {
+		return err
+	}
+	if soErr != 0 {
+		if offErrno(unix.Errno(soErr)) {
+			return errPrinterOff
+		}
+		if unix.Errno(soErr) == unix.ETIMEDOUT {
+			return errNoConnect
+		}
+		return unix.Errno(soErr)
+	}
+	return nil
+}
+
+// writeRetry schreibt und wiederholt bei Unterbrechung durch ein Signal.
+func writeRetry(fd int, b []byte) (int, error) {
+	for {
+		n, err := unix.Write(fd, b)
+		if err != unix.EINTR {
+			return n, err
+		}
+	}
+}
+
+// readRetry liest und wiederholt bei Unterbrechung durch ein Signal.
+func readRetry(fd int, b []byte) (int, error) {
+	for {
+		n, err := unix.Read(fd, b)
+		if err != unix.EINTR {
+			return n, err
+		}
+	}
+}
+
+// errNoConnect: Der Drucker meldet sich per Funk, die Verbindung kommt aber nicht zustande
+// (am 22.12. morgens so gesehen: „connection timed out“ statt „host is down“). Das ist
+// kein ausgeschalteter Drucker und wird deshalb getrennt gemeldet.
+var errNoConnect = errors.New("Drucker ist per Funk da, die Verbindung kommt aber nicht zustande (Zeitüberschreitung)")
+
+// offErrno: Das Gerät meldet sich per Funk gar nicht – ausgeschaltet oder außer Reichweite.
 func offErrno(e unix.Errno) bool {
-	return e == unix.EHOSTDOWN || e == unix.EHOSTUNREACH || e == unix.ETIMEDOUT || e == unix.EINPROGRESS || e == unix.EAGAIN
+	return e == unix.EHOSTDOWN || e == unix.EHOSTUNREACH
+}
+
+// unreachable: aus oder keine Verbindung – in beiden Fällen später erneut versuchen.
+func unreachable(err error) bool {
+	return errors.Is(err, errPrinterOff) || errors.Is(err, errNoConnect)
 }
 
 // ------------------------------------------------------------ Bluetooth RFCOMM
@@ -82,8 +175,8 @@ func (p *rfcommPrinter) resolveChannel() {
 		return
 	}
 	ch, err := lookupSerialChannel(p.mac)
-	if errors.Is(err, errPrinterOff) {
-		// ausgeschaltet: nicht raten, später erneut fragen
+	if unreachable(err) {
+		// aus oder keine Verbindung: nicht raten, später erneut fragen
 		p.lastSDPErr = err
 		return
 	}
@@ -126,37 +219,20 @@ func (p *rfcommPrinter) connect() error {
 	if p.channel == 0 {
 		return p.lastSDPErr // Drucker antwortet nicht einmal auf SDP
 	}
-	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC|unix.SOCK_NONBLOCK, unix.BTPROTO_RFCOMM)
+	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, unix.BTPROTO_RFCOMM)
 	if err != nil {
 		return fmt.Errorf("Bluetooth-Socket: %w (läuft das Add-on mit host_network?)", err)
 	}
-	err = unix.Connect(fd, &unix.SockaddrRFCOMM{Addr: addr, Channel: uint8(p.channel)})
-	if err != nil && err != unix.EINPROGRESS {
+	if err := connectTimeout(fd, &unix.SockaddrRFCOMM{Addr: addr, Channel: uint8(p.channel)}, 10*time.Second); err != nil {
 		unix.Close(fd)
-		p.retryChannel()
-		return fmt.Errorf("Verbindung zu %s: %w", p.mac, err)
-	}
-	if err == unix.EINPROGRESS {
-		pfd := []unix.PollFd{{Fd: int32(fd), Events: unix.POLLOUT}}
-		n, perr := unix.Poll(pfd, 10000)
-		if perr != nil || n == 0 {
-			unix.Close(fd)
-			p.retryChannel() // Kanal kann sich nach dem Einschalten geändert haben
-			return errPrinterOff
+		ch := p.channel
+		p.retryChannel() // Kanal kann sich nach dem Einschalten geändert haben
+		if unreachable(err) {
+			return err
 		}
-		if soErr, _ := unix.GetsockoptInt(fd, unix.SOL_SOCKET, unix.SO_ERROR); soErr != 0 {
-			unix.Close(fd)
-			ch := p.channel
-			p.retryChannel()
-			if offErrno(unix.Errno(soErr)) {
-				return errPrinterOff
-			}
-			return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, ch, unix.Errno(soErr))
-		}
+		return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, ch, err)
 	}
 	// ab hier blockierend mit Zeitlimits
-	flags, _ := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0)
-	unix.FcntlInt(uintptr(fd), unix.F_SETFL, flags&^unix.O_NONBLOCK)
 	tv := unix.Timeval{Sec: 30}
 	unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_SNDTIMEO, &tv)
 	p.fd = fd
@@ -247,7 +323,7 @@ func (p *rfcommPrinter) readUntil(want []byte, timeout time.Duration) ([]byte, e
 		if n == 0 {
 			continue
 		}
-		r, err := unix.Read(p.fd, buf)
+		r, err := readRetry(p.fd, buf)
 		if err != nil || r == 0 {
 			if err == nil {
 				err = io.EOF

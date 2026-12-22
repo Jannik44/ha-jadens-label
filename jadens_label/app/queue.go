@@ -2,7 +2,6 @@ package main
 
 import (
 	"encoding/json"
-	"errors"
 	"fmt"
 	"log"
 	"os"
@@ -127,6 +126,7 @@ type Queue struct {
 	statusAt  time.Time
 	lastOK    time.Time // letzte erfolgreiche Verbindung (Abfrage oder Druck)
 	lastPrint time.Time // Ende des letzten Druckauftrags
+	lastErr   string    // letzte Fehlermeldung der Statusabfrage (Wechsel werden protokolliert)
 }
 
 func newQueue(tr Transport, st *store, label func() LabelConfig) *Queue {
@@ -254,9 +254,10 @@ func (q *Queue) PollStatus() {
 	b, err := q.tr.Status()
 	if err != nil {
 		q.mu.Lock()
-		was := q.status
+		was, lastErr := q.status, q.lastErr
+		q.lastErr = err.Error()
 		q.mu.Unlock()
-		if was != stUnreachable {
+		if was != stUnreachable || lastErr != err.Error() {
 			log.Printf("Drucker: %v%s", err, q.sinceInfo())
 		}
 		q.setStatus(stUnreachable, false)
@@ -330,7 +331,7 @@ func (q *Queue) print(j *Job) error {
 
 func retry(f func() error) error {
 	err := f()
-	if err == nil || errors.Is(err, errPrinterOff) {
+	if err == nil || unreachable(err) {
 		return err // ausgeschalteter Drucker: nicht noch einmal warten
 	}
 	log.Printf("Neuer Versuch nach Fehler: %v", err)

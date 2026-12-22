@@ -6,6 +6,7 @@ import (
 	"errors"
 	"image/png"
 	"mime/multipart"
+	"net"
 	"net/http"
 	"net/http/httptest"
 	"os"
@@ -182,8 +183,13 @@ func TestRetrySkipsPrinterOff(t *testing.T) {
 	if !errors.Is(err, errPrinterOff) || calls != 1 {
 		t.Errorf("ausgeschalteter Drucker: %d Versuche, Fehler %v", calls, err)
 	}
-	if !offErrno(unix.EHOSTDOWN) || offErrno(unix.ECONNREFUSED) {
-		t.Error("offErrno falsch")
+	if !offErrno(unix.EHOSTDOWN) || offErrno(unix.ECONNREFUSED) || offErrno(unix.ETIMEDOUT) {
+		t.Error("offErrno falsch: nur „host is down“/„unreachable“ heißt aus")
+	}
+	calls = 0
+	retry(func() error { calls++; return errNoConnect })
+	if calls != 1 || !unreachable(errNoConnect) {
+		t.Error("keine Verbindung: kein zweiter Versuch innerhalb desselben Auftrags")
 	}
 }
 
@@ -205,4 +211,28 @@ func waitFor(t *testing.T, f func() bool) {
 		time.Sleep(50 * time.Millisecond)
 	}
 	t.Fatal("Zeitüberschreitung")
+}
+
+// connectTimeout trägt RFCOMM und SDP – hier mit TCP auf dem eigenen Rechner geprüft.
+func TestConnectTimeout(t *testing.T) {
+	ln, err := net.Listen("tcp4", "127.0.0.1:0")
+	if err != nil {
+		t.Skip(err)
+	}
+	defer ln.Close()
+	port := ln.Addr().(*net.TCPAddr).Port
+	fd, _ := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	defer unix.Close(fd)
+	if err := connectTimeout(fd, &unix.SockaddrInet4{Port: port, Addr: [4]byte{127, 0, 0, 1}}, 2*time.Second); err != nil {
+		t.Fatalf("Verbindung: %v", err)
+	}
+	if fl, _ := unix.FcntlInt(uintptr(fd), unix.F_GETFL, 0); fl&unix.O_NONBLOCK != 0 {
+		t.Error("Socket muss danach wieder blockierend sein")
+	}
+	ln.Close()
+	fd2, _ := unix.Socket(unix.AF_INET, unix.SOCK_STREAM, 0)
+	defer unix.Close(fd2)
+	if err := connectTimeout(fd2, &unix.SockaddrInet4{Port: port, Addr: [4]byte{127, 0, 0, 1}}, 2*time.Second); err == nil || errors.Is(err, errPrinterOff) {
+		t.Errorf("abgelehnte Verbindung muss als echter Fehler kommen, nicht als „aus“: %v", err)
+	}
 }

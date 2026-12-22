@@ -199,9 +199,9 @@ func lookupSerialChannel(mac string) (int, error) {
 	for i := range addr {
 		l2[i] = addr[5-i]
 	}
-	if err := unix.Connect(fd, &unix.SockaddrL2{PSM: 1, Addr: l2}); err != nil {
-		if e, ok := err.(unix.Errno); ok && offErrno(e) {
-			return 0, errPrinterOff
+	if err := connectTimeout(fd, &unix.SockaddrL2{PSM: 1, Addr: l2}, 10*time.Second); err != nil {
+		if unreachable(err) {
+			return 0, err
 		}
 		return 0, fmt.Errorf("SDP-Verbindung: %w", err)
 	}
@@ -210,10 +210,10 @@ func lookupSerialChannel(mac string) (int, error) {
 	buf := make([]byte, 1024)
 	deadline := time.Now().Add(15 * time.Second)
 	for tid := uint16(1); time.Now().Before(deadline); tid++ {
-		if _, err := unix.Write(fd, sdpRequest(tid, cont)); err != nil {
+		if _, err := writeRetry(fd, sdpRequest(tid, cont)); err != nil {
 			return 0, err
 		}
-		n, err := unix.Read(fd, buf)
+		n, err := readRetry(fd, buf)
 		if err != nil {
 			return 0, fmt.Errorf("SDP-Antwort: %w", err)
 		}

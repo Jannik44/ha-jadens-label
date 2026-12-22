@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.4
+
+- **Verbindung trotz Unterbrechungen:** Die Kanalsuche brach gelegentlich mit „interrupted system call“ ab. Signale der Go-Laufzeit unterbrachen den Verbindungsaufbau, und das Add-on riet dann Kanal 2. Verbindungsaufbau, Lesen und Schreiben warten Unterbrechungen jetzt ab.
+- **„Aus“ und „keine Verbindung“ getrennt:** Meldet sich der Drucker per Funk gar nicht („host is down“), heißt es „ausgeschaltet?“. Ist er per Funk da, aber die Verbindung kommt nicht zustande („connection timed out“), steht das jetzt so im Log. 1.1.3 hatte beides als „ausgeschaltet“ gemeldet.
+
 ## 1.1.3
 
 - **Ausgeschalteter Drucker wird erkannt:** Das Log meldet jetzt klar „Drucker antwortet nicht – ausgeschaltet? Zum Einschalten den Knopf 2 Sekunden halten“ statt „operation now in progress“ oder „host is down“. Dazu steht dort, wie lange der letzte Druck her ist.

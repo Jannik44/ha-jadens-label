@@ -133,7 +133,7 @@ func TestPDFPhotoIsDithered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(pages[0].Notes, ","), "Foto gerastert") {
+	if !strings.Contains(strings.Join(pages[0].Notes, ","), "gerastert") {
 		t.Errorf("Foto im PDF nicht gerastert: %v", pages[0].Notes)
 	}
 	// Ein Verlauf gerastert: ungefähr zwischen 20 % und 80 % schwarz, nicht alles oder nichts
@@ -168,6 +168,32 @@ func TestSmallImageIsEnlarged(t *testing.T) {
 	}
 	if w := x1 - x0; w < 700 {
 		t.Errorf("Bild nur %d Punkte breit (%v) – soll aufs Etikett eingepasst werden", w, pages[0].Notes)
+	}
+}
+
+// Rastermodus: „Schwarz-weiß“ schneidet auch Fotos hart, „Graustufen“ rastert auch Grafik.
+func TestRasterModes(t *testing.T) {
+	photo := whiteGray(400, 600)
+	for i := range photo.Pix {
+		photo.Pix[i] = uint8(60 + i%120) // viele Mitteltöne
+	}
+	graphic := whiteGray(400, 600)
+	for i := 0; i < 400*200; i++ {
+		graphic.Pix[i] = 0
+	}
+	if !wantDither(rasterAuto, photo) || wantDither(rasterAuto, graphic) {
+		t.Error("Automatisch: Foto rastern, Grafik hart")
+	}
+	if wantDither(rasterThreshold, photo) || !wantDither(rasterDither, graphic) {
+		t.Error("feste Modi werden nicht beachtet")
+	}
+	var b bytes.Buffer
+	png.Encode(&b, photo)
+	lay := testLayout
+	lay.Raster = rasterThreshold
+	pages, err := RenderDocument(b.Bytes(), profFit, lay)
+	if err != nil || strings.Contains(strings.Join(pages[0].Notes, ","), "gerastert") {
+		t.Errorf("Schwarz-weiß hat trotzdem gerastert: %v %v", err, pages[0].Notes)
 	}
 }
 

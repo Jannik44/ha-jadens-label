@@ -78,10 +78,15 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 	for _, p := range profiles {
 		profs = append(profs, map[string]string{"id": p, "name": profileNames[p]})
 	}
+	var rasters []map[string]string
+	for _, m := range rasterModes {
+		rasters = append(rasters, map[string]string{"id": m, "name": rasterNames[m]})
+	}
 	writeJSON(w, map[string]any{
 		"printer":  s.q.State(),
 		"settings": st,
 		"profiles": profs,
+		"rasters":  rasters,
 		"info":     s.info(),
 	})
 }
@@ -92,6 +97,7 @@ type renderRequest struct {
 	data    []byte
 	text    string
 	profile string
+	raster  string // leer = Standard aus den Einstellungen
 	copies  int
 }
 
@@ -121,8 +127,8 @@ func parseRequest(r *http.Request, defProfile string) (*renderRequest, error) {
 		r.ParseForm()
 	case "application/json":
 		var body struct {
-			URL, Text, Profile, Name string
-			Copies                   int
+			URL, Text, Profile, Name, Raster string
+			Copies                           int
 		}
 		if err := json.NewDecoder(io.LimitReader(r.Body, 1<<20)).Decode(&body); err != nil {
 			return nil, fmt.Errorf("JSON: %w", err)
@@ -131,6 +137,7 @@ func parseRequest(r *http.Request, defProfile string) (*renderRequest, error) {
 		if body.Profile != "" {
 			rr.profile = body.Profile
 		}
+		rr.raster = body.Raster
 		if body.Copies > 0 {
 			rr.copies = body.Copies
 		}
@@ -147,6 +154,9 @@ func parseRequest(r *http.Request, defProfile string) (*renderRequest, error) {
 	}
 	if v := get("profile"); v != "" {
 		rr.profile = v
+	}
+	if v := get("raster"); v != "" {
+		rr.raster = v
 	}
 	if v := get("copies"); v != "" {
 		if n, err := strconv.Atoi(v); err == nil && n > 0 && n <= 100 {
@@ -211,13 +221,21 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 		httpError(w, http.StatusBadRequest, fmt.Errorf("unbekanntes Profil %q (%s)", rr.profile, strings.Join(profiles, ", ")))
 		return
 	}
+	lay := s.layout()
+	if rr.raster != "" {
+		if !validRaster(rr.raster) {
+			httpError(w, http.StatusBadRequest, fmt.Errorf("unbekannter Rastermodus %q (%s)", rr.raster, strings.Join(rasterModes, ", ")))
+			return
+		}
+		lay.Raster = rr.raster
+	}
 	var pages []*Page
 	switch {
 	case rr.data != nil:
-		pages, err = RenderDocument(rr.data, rr.profile, s.layout())
+		pages, err = RenderDocument(rr.data, rr.profile, lay)
 	case rr.text != "":
 		var p *Page
-		if p, err = RenderText(rr.text, s.layout()); err == nil {
+		if p, err = RenderText(rr.text, lay); err == nil {
 			pages = []*Page{p}
 		}
 		if rr.name == "" {

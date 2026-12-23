@@ -31,6 +31,9 @@ configuration:
   compression:
     name: Image compression
     description: zlib = fast (~5 s per label, tested on the JD-668BT). If labels come out blank, set to "none" (~25 s per label)
+  raster:
+    name: Raster mode
+    description: auto = dither photos, everything else hard black/white · threshold = always black/white · dither = always dither (greys as dot patterns)
   redraw_codes:
     name: Redraw 2D codes
     description: Redraw Data Matrix and QR codes with whole printer dots after scaling (much easier to scan); every code is verified afterwards

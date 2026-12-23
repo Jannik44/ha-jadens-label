@@ -1,5 +1,18 @@
 # Changelog
 
+## 1.3.0
+
+- **Rastermodus wählbar:** Der Drucker kennt nur Schwarz und Weiß. Graues lässt sich nur als Punktmuster (Rastern) darstellen.
+  - **Automatisch** (Standard, wie bisher): Fotos werden gerastert, alles andere hart schwarz-weiß.
+  - **Schwarz-weiß:** immer hart, für Labels mit Codes. Graues verschwindet oder wird schwarz.
+  - **Graustufen:** immer rastern, z. B. für Logos mit Verläufen oder hellgraue Schrift.
+- **Wo einstellbar:**
+  - Option `raster` als Standard
+  - Entität `select.jadens_label_raster` in HA
+  - Auswahl „Raster“ in der Oberfläche pro Druck
+  - Parameter `raster` in der REST-API (`auto`, `threshold`, `dither`)
+  - Der Druckdialog am Handy nutzt den Standard.
+
 ## 1.2.0
 
 - **Bluetooth stürzt nicht mehr nach einigen Stunden ab:** Zweimal hat sich das Bluetooth des Druckers nach rund **500 Verbindungsaufbauten** verabschiedet (488 bzw. 507). Der Drucker lief weiter (grüne Lampe, über USB ansprechbar), nur Aus- und Einschalten brachte das Bluetooth zurück. Ursache war das bisherige Vorgehen des Add-ons: jede Minute verbinden, Status abfragen, nach 15 s trennen, also 1440 Verbindungen pro Tag.

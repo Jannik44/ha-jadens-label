@@ -81,6 +81,7 @@ func flatState(s HAState) map[string]any {
 		"density":        s.Settings.Density,
 		"speed":          s.Settings.Speed,
 		"profile":        profileNames[s.Settings.Profile],
+		"raster":         rasterNames[s.Settings.Raster],
 	}
 }
 
@@ -210,7 +211,7 @@ func newMQTTPublisher(cfg mqttCfg, dev Device, cmds Commands) (*mqttPublisher, e
 				cmds.Button(strings.TrimSpace(v))
 			}
 		}))
-		for _, key := range []string{"density", "speed", "profile"} {
+		for _, key := range []string{"density", "speed", "profile", "raster"} {
 			k := key
 			c.Subscribe(cmdTopic(dev, "set/"+k), 1, handle(func(v string) {
 				if cmds.Set != nil {
@@ -318,6 +319,18 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 	sel["icon"] = "mdi:crop"
 	sel["entity_category"] = "config"
 	out[topic("select", "profile")] = sel
+	rs := base("raster", "Rastermodus", id("select", "raster"))
+	rs["state_topic"] = stateTopic(d)
+	rs["value_template"] = "{{ value_json.raster }}"
+	rs["command_topic"] = cmdTopic(d, "set/raster")
+	var ropts []string
+	for _, m := range rasterModes {
+		ropts = append(ropts, rasterNames[m])
+	}
+	rs["options"] = ropts
+	rs["icon"] = "mdi:checkerboard"
+	rs["entity_category"] = "config"
+	out[topic("select", "raster")] = rs
 	nt := base("print", "Etikett drucken", id("notify", "print"))
 	nt["command_topic"] = cmdTopic(d, "notify")
 	nt["icon"] = "mdi:label-variant-outline"

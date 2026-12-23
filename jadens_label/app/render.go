@@ -78,6 +78,36 @@ type Layout struct {
 	OffX, OffY int // Kalibrierung (positiv = nach rechts / unten)
 	Codes      bool
 	Debug      bool
+	Raster     string // auto | threshold | dither
+}
+
+// Rastermodus: Der Drucker kennt nur Schwarz und Weiß. „Graustufen“ heißt Rastern
+// (Floyd-Steinberg), „Schwarz-weiß“ harter Schwellwert (scharfe Codes und Schrift).
+const (
+	rasterAuto      = "auto"
+	rasterThreshold = "threshold"
+	rasterDither    = "dither"
+)
+
+var rasterModes = []string{rasterAuto, rasterThreshold, rasterDither}
+
+var rasterNames = map[string]string{
+	rasterAuto:      "Automatisch",
+	rasterThreshold: "Schwarz-weiß",
+	rasterDither:    "Graustufen",
+}
+
+func validRaster(m string) bool { return m == rasterAuto || m == rasterThreshold || m == rasterDither }
+
+// wantDither entscheidet, ob eine Seite gerastert wird.
+func wantDither(mode string, g *image.Gray) bool {
+	switch mode {
+	case rasterDither:
+		return true
+	case rasterThreshold:
+		return false
+	}
+	return isPhoto(g)
 }
 
 // Page ist eine fertig gerasterte Etikettenseite.
@@ -347,13 +377,13 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 	if err != nil {
 		return nil, err
 	}
-	if isPhoto(target) {
+	if wantDither(lay.Raster, target) {
 		// Foto im PDF (z. B. Bild vom Handy über den Druckdialog): rastern statt hart schneiden
 		pg.Mono = compose(Dither(lighten(target)), rot, lay)
 		if rot {
 			pg.Notes = append(pg.Notes, "gedreht")
 		}
-		pg.Notes = append(pg.Notes, "Foto gerastert", fmt.Sprintf("Maßstab %.0f %%", scale*100))
+		pg.Notes = append(pg.Notes, "gerastert (Graustufen)", fmt.Sprintf("Maßstab %.0f %%", scale*100))
 		return pg, nil
 	}
 	content := Threshold(target, 128)
@@ -493,9 +523,9 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 	tw, th := max(1, int(area.W*f+0.5)), max(1, int(area.H*f+0.5))
 	small := resizeGray(sub, tw, th)
 	var content *Mono
-	if isPhoto(small) {
+	if wantDither(lay.Raster, small) {
 		content = Dither(lighten(small))
-		pg.Notes = append(pg.Notes, "Foto gerastert")
+		pg.Notes = append(pg.Notes, "gerastert (Graustufen)")
 	} else {
 		content = Threshold(small, 128)
 		if lay.Codes && f < 0.67 {

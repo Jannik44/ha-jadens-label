@@ -46,6 +46,7 @@ PDF oder Bild hineinziehen. Die Vorschau erscheint sofort, darunter steht, was g
 ```bash
 curl -F file=@label.pdf http://homeassistant.local:8099/api/print
 curl -F file=@label.pdf -F profile=fit -F copies=2 http://homeassistant.local:8099/api/print
+curl -F file=@logo.png -F raster=dither http://homeassistant.local:8099/api/print
 curl -F url=https://beispiel.de/label.pdf http://homeassistant.local:8099/api/print
 curl -H 'Content-Type: application/json' -d '{"text":"# Kiste 12\nQR: kiste-12"}' http://homeassistant.local:8099/api/print
 curl http://homeassistant.local:8099/api/status
@@ -99,6 +100,18 @@ Bilder (PNG, GIF, JPEG) haben keine echte Größe in Millimetern. Sie werden des
 
 Beim Ausschneiden zählt der Block mit der meisten Tinte. Dünne Linien mit Abstand, also Schnittlinien und Falzmarken, werden ignoriert. PDF-Inhalt wird dabei bei Bedarf verkleinert und höchstens auf **130 %** vergrößert, wenn auf dem Etikett Platz ist.
 
+## Schwarz-weiß oder Graustufen
+
+Der Drucker setzt jeden Punkt entweder schwarz oder lässt ihn weiß – echtes Grau gibt es nicht. Grauflächen lassen sich nur als **Punktmuster** (Rastern, Floyd-Steinberg) darstellen.
+
+| Rastermodus | Wirkung | gut für |
+|---|---|---|
+| **Automatisch** (`auto`, Standard) | Hat mehr als 15 % der Seite Mitteltöne, gilt sie als Foto und wird gerastert (vorher etwas aufgehellt, damit sie nicht zuläuft). Sonst hart schwarz-weiß. | fast alles |
+| **Schwarz-weiß** (`threshold`) | Immer harter Schnitt bei mittlerem Grau – Helles wird weiß, Dunkles schwarz | Versandlabels, Text, Codes |
+| **Graustufen** (`dither`) | Immer rastern | Logos mit Verläufen, hellgraue Schrift, Screenshots |
+
+Die Entscheidung bei „Automatisch“ fällt pro Seite. Gerasterte Bilder komprimieren schlechter und brauchen per Bluetooth länger (ein Foto ~20 s statt ~5 s).
+
 ## 2D-Codes neu zeichnen
 
 Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen, z. B. 2,7 Druckpunkte. Manche Module werden dann 2, andere 3 Punkte breit, und der Code lässt sich kaum scannen. Das Add-on findet deshalb jeden Datamatrix- und QR-Code und tastet ihn in vierfacher Auflösung ab. Dann zeichnet es ihn mit **genau ganzzahligen Punkten pro Modul** neu und prüft das Ergebnis mit einem Decoder. Liefert der neu gezeichnete Code nicht denselben Inhalt, wird das Original gedruckt.
@@ -120,6 +133,7 @@ Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen
 | `gap_mm` | 2 | Abstand zwischen den Etiketten |
 | `margin_mm` | 3 | freier Rand beim Einpassen |
 | `profile` | auto | Standard-Profil (siehe oben) |
+| `raster` | auto | Rastermodus: `auto` = Fotos rastern, sonst schwarz-weiß · `threshold` = immer schwarz-weiß · `dither` = immer rastern |
 | `compression` | zlib | Bildkompression; `none` für Drucker ohne zlib-Modus (leere Etiketten) |
 | `redraw_codes` | an | 2D-Codes neu zeichnen |
 | `raw9100` | an | Druck über Port 9100 |
@@ -149,6 +163,7 @@ Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; d
 | Etikettenabstand kalibrieren | `button.jadens_label_calibrate` | misst den Abstand neu (schiebt einige Etiketten durch) |
 | Druckdichte / -geschwindigkeit | `number.jadens_label_density` / `_speed` | |
 | Standard-Profil | `select.jadens_label_profile` | |
+| Rastermodus | `select.jadens_label_raster` | Automatisch / Schwarz-weiß / Graustufen |
 | Etikett drucken | `notify.jadens_label_print` | Text-Etiketten |
 
 ## Protokollnotizen

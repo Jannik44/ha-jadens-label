@@ -78,6 +78,7 @@ BC: KISTE-012</textarea>
     </div>
     <div class="row" id="opts">
       <div><label for="profile">Profil</label><select id="profile"></select></div>
+      <div><label for="raster">Raster</label><select id="raster"></select></div>
       <div><label for="copies">Kopien</label><input type="number" id="copies" min="1" max="100" value="1"></div>
     </div>
     <div class="btns">
@@ -121,6 +122,7 @@ document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>{
   document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('on',x===t));
   ['file','url','text'].forEach(n=>$('t-'+n).classList.toggle('hide',n!==tab));
   $('profile').parentElement.classList.toggle('hide',tab==='text');
+  $('raster').parentElement.classList.toggle('hide',tab==='text');
 });
 const drop=$('drop');
 drop.onclick=()=>$('file').click();
@@ -134,7 +136,7 @@ function form(){
   if(tab==='file'){if(!file)throw new Error('Bitte zuerst eine Datei wählen');fd.append('file',file);}
   if(tab==='url'){const u=$('url').value.trim();if(!u)throw new Error('Bitte eine URL eingeben');fd.append('url',u);}
   if(tab==='text'){const t=$('text').value;if(!t.trim())throw new Error('Bitte Text eingeben');fd.append('text',t);}
-  fd.append('profile',$('profile').value);fd.append('copies',$('copies').value);
+  fd.append('profile',$('profile').value);fd.append('raster',$('raster').value);fd.append('copies',$('copies').value);
   return fd;
 }
 function msg(t,ok){const m=$('msg');m.textContent=t;m.className='msg '+(ok?'ok':'err');}
@@ -173,6 +175,8 @@ async function refresh(){
     if(!profLoaded){
       j.profiles.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('profile').appendChild(o)});
       $('profile').value=j.settings.profile;profLoaded=true;
+      (j.rasters||[]).forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('raster').appendChild(o)});
+      $('raster').value=j.settings.raster||'auto';
       const i=j.info;$('info').innerHTML=`<b>Netzwerkdruck</b><br>REST: <code>curl -F file=@label.pdf http://${location.hostname}:${i.port}/api/print</code>`+(i.raw9100?`<br>Roh-TSPL/PDF: Port <code>9100</code>`:'')+`<br>Etikett ${i.label}`;
     }
     $('jobs').innerHTML=(p.jobs||[]).slice(0,10).map(x=>`<tr><td>${new Date(x.created).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.name)}<br><span class="help">${esc(x.source)}${x.error?' – '+esc(x.error):''}</span></td><td class="st"><span class="dot ${x.state==='fertig'?'ok':x.state==='Fehler'?'bad':'warn'}"></span>${x.state}</td></tr>`).join('')||'<tr><td class="help">noch keine</td></tr>';

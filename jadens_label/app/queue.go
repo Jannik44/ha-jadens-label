@@ -16,6 +16,7 @@ type Settings struct {
 	Density int    `json:"density"`
 	Speed   int    `json:"speed"`
 	Profile string `json:"profile"`
+	Raster  string `json:"raster"`
 }
 
 // persisted wird in /data/state.json gespeichert. Opt* merkt sich die Optionswerte,
@@ -47,6 +48,9 @@ func openStore(path string, fromOptions Settings) *store {
 	}
 	if s.st.Opt.Profile != fromOptions.Profile || cur.Profile == "" {
 		cur.Profile = fromOptions.Profile
+	}
+	if s.st.Opt.Raster != fromOptions.Raster || cur.Raster == "" {
+		cur.Raster = fromOptions.Raster
 	}
 	s.st.Settings, s.st.Opt = cur, fromOptions
 	s.save()

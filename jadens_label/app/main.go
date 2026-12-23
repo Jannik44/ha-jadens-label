@@ -32,6 +32,7 @@ type Options struct {
 	MarginMM       float64 `json:"margin_mm"`
 	Profile        string  `json:"profile"`
 	Compression    string  `json:"compression"`
+	Raster         string  `json:"raster"`
 	RedrawCodes    *bool   `json:"redraw_codes"`
 	Raw9100        *bool   `json:"raw9100"`
 	StatusInterval *int    `json:"status_interval"`
@@ -54,7 +55,7 @@ func intPtr(i int) *int    { return &i }
 // Den Versatz muss jeder Drucker selbst bekommen (Testetikett), deshalb 0/0.
 func defaultOptions() Options {
 	return Options{Channel: 0, Density: 6, Speed: 3, OffsetXmm: 0, OffsetYmm: 0,
-		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib",
+		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib", Raster: rasterAuto,
 		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883,
 		KeepConnected: boolPtr(true), IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "JADENS Etikettendrucker"}
 }
@@ -83,6 +84,9 @@ func loadOptions(path string) Options {
 	}
 	if !validProfile(o.Profile) {
 		o.Profile = d.Profile
+	}
+	if !validRaster(o.Raster) {
+		o.Raster = d.Raster
 	}
 	if o.MQTTPort == 0 {
 		o.MQTTPort = 1883
@@ -125,7 +129,7 @@ func main() {
 		o.Profile = *profile
 	}
 
-	st := openStore(*statePath, Settings{Density: o.Density, Speed: o.Speed, Profile: o.Profile})
+	st := openStore(*statePath, Settings{Density: o.Density, Speed: o.Speed, Profile: o.Profile, Raster: o.Raster})
 	labelCfg := func() LabelConfig {
 		s := st.settings()
 		return LabelConfig{WidthMM: o.WidthMM, HeightMM: o.HeightMM, GapMM: o.GapMM, Density: s.Density, Speed: s.Speed,
@@ -134,7 +138,7 @@ func main() {
 	layout := func() Layout {
 		w, h := labelCfg().Dots()
 		return Layout{W: w, H: h, Margin: dots(o.MarginMM), OffX: dots(o.OffsetXmm), OffY: dots(o.OffsetYmm),
-			Codes: *o.RedrawCodes, Debug: o.Debug}
+			Codes: *o.RedrawCodes, Debug: o.Debug, Raster: st.settings().Raster}
 	}
 
 	if *preview != "" {
@@ -223,6 +227,12 @@ func main() {
 					for id, name := range profileNames {
 						if value == name || value == id {
 							p.Settings.Profile = id
+						}
+					}
+				case "raster":
+					for id, name := range rasterNames {
+						if value == name || value == id {
+							p.Settings.Raster = id
 						}
 					}
 				}

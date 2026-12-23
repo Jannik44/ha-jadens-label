@@ -32,6 +32,9 @@ configuration:
   compression:
     name: Bildkompression
     description: zlib = schnell (~5 s pro Etikett, am JD-668BT getestet). Kommen Etiketten leer aus dem Drucker, auf „none“ stellen – unkomprimiert dauert ein Etikett ~25 s
+  raster:
+    name: Rastermodus
+    description: Der Drucker kennt nur Schwarz und Weiß. auto = Fotos rastern (Graustufen), alles andere hart schwarz-weiß · threshold = immer schwarz-weiß (scharfe Codes, Grau verschwindet) · dither = immer rastern (Grauflächen als Punktmuster). In HA auch über „Rastermodus“ änderbar
   redraw_codes:
     name: 2D-Codes neu zeichnen
     description: Datamatrix- und QR-Codes nach dem Verkleinern mit ganzzahligen Druckpunkten neu zeichnen (deutlich besser scanbar). Jeder Code wird danach gegengeprüft

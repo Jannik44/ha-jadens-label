@@ -144,6 +144,14 @@ func TestRESTPreviewMultipartPNG(t *testing.T) {
 	if res.Pages != 1 || len(res.Images) != 1 || !strings.HasPrefix(res.Images[0], "data:image/png;base64,") {
 		t.Errorf("Vorschau unplausibel: %d Seiten", res.Pages)
 	}
+	// Rastermodus per Parameter
+	req = httptest.NewRequest("POST", "/api/preview?raster=quatsch", strings.NewReader("x"))
+	req.Header.Set("Content-Type", "application/pdf")
+	rec = httptest.NewRecorder()
+	srv.routes().ServeHTTP(rec, req)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Rastermodus") {
+		t.Errorf("unbekannter Rastermodus: %d %s", rec.Code, rec.Body)
+	}
 	// unbekanntes Profil
 	req = httptest.NewRequest("POST", "/api/print?profile=quatsch", strings.NewReader("x"))
 	req.Header.Set("Content-Type", "application/pdf")

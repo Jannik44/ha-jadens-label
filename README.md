@@ -4,7 +4,7 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.2.0-blue)
+![Version](https://img.shields.io/badge/version-1.3.0-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
@@ -49,6 +49,7 @@
 | 🌗 | Print density | `number.jadens_label_density` | |
 | ⚡ | Print speed | `number.jadens_label_speed` | |
 | ✂️ | Default profile | `select.jadens_label_profile` | |
+| 🏁 | Raster mode (auto / black-white / dither) | `select.jadens_label_raster` | |
 | ✉️ | Print label (text) | `notify.jadens_label_print` | |
 
 ## 🚀 Installation
@@ -110,6 +111,7 @@ gap_mm: 2
 margin_mm: 3            # free margin when fitting a document
 profile: auto           # auto | fit | actual | crop
 compression: zlib       # zlib (fast) | none (standard TSPL, for models without zlib)
+raster: auto            # auto (dither photos) | threshold (always b/w) | dither (always dither)
 # channel: 0            # RFCOMM channel, 0/empty = ask the printer (SDP)
 redraw_codes: true      # redraw Data Matrix / QR codes with whole dots
 raw9100: true           # network printing on port 9100

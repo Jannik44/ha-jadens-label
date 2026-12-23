@@ -4,7 +4,7 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.1.7-blue)
+![Version](https://img.shields.io/badge/version-1.2.0-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
@@ -42,6 +42,7 @@
 | 🔢 | Labels printed | `sensor.jadens_label_labels_printed` | labels |
 | 📄 | Last job *(diagnostic)* | `sensor.jadens_label_last_job` | |
 | 📶 | Bluetooth connection *(diagnostic)* | `binary_sensor.jadens_label_connected` | |
+| 🔗 | Bluetooth connection setups since start *(diagnostic)* | `sensor.jadens_label_connections` | |
 | 🏷️ | Print test label | `button.jadens_label_test_label` | |
 | ⏬ | Feed | `button.jadens_label_feed` | |
 | 📏 | Calibrate label gap | `button.jadens_label_calibrate` | |
@@ -116,7 +117,8 @@ ipp: true               # print dialog (IPP Everywhere / AirPrint)
 ipp_port: 631
 mdns: true              # announce via Bonjour/mDNS
 printer_name: JADENS Etikettendrucker
-status_interval: 60     # seconds, 0 = only while printing
+keep_connected: true    # keep the Bluetooth link open (the JD-668BT's BT module dies after ~500 connection setups)
+status_interval: 60     # seconds, 0 = only while printing (≥30 min without keep_connected)
 debug: false
 ```
 

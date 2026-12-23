@@ -127,7 +127,8 @@ Beim Verkleinern fallen die Module eines Datamatrix-Codes auf krumme Punktzahlen
 | `ipp_port` | 631 | Port des Druckservers |
 | `mdns` | an | Drucker per Bonjour/mDNS im Netz bekanntgeben |
 | `printer_name` | JADENS Etikettendrucker | Name im Druckdialog |
-| `status_interval` | 60 | Statusabfrage in Sekunden, 0 = nur beim Drucken |
+| `keep_connected` | an | Bluetooth-Verbindung offen halten (empfohlen, siehe „Bekannte Eigenheiten“) |
+| `status_interval` | 60 | Statusabfrage in Sekunden, 0 = nur beim Drucken. Ohne gehaltene Verbindung höchstens alle 30 min |
 | `mqtt_*` | leer | nur für einen externen MQTT-Broker |
 | `debug` | aus | Bluetooth-Verkehr und Details zum Rendern ins Log |
 
@@ -142,6 +143,7 @@ Dichte, Geschwindigkeit und Profil lassen sich auch in Home Assistant ändern; d
 | Gedruckte Etiketten | `sensor.jadens_label_labels_printed` | zählt dauerhaft |
 | Letzter Auftrag | `sensor.jadens_label_last_job` | Diagnose |
 | Bluetooth-Verbindung | `binary_sensor.jadens_label_connected` | Diagnose |
+| Bluetooth-Verbindungen | `sensor.jadens_label_connections` | Diagnose: Verbindungsaufbauten seit dem Start |
 | Testetikett drucken | `button.jadens_label_test_label` | Rahmen 2 mm vom Rand zum Kalibrieren |
 | Vorschub | `button.jadens_label_feed` | ein Etikett weiter |
 | Etikettenabstand kalibrieren | `button.jadens_label_calibrate` | misst den Abstand neu (schiebt einige Etiketten durch) |
@@ -166,6 +168,8 @@ Alles am JD-668BT gemessen:
 - **Ränder:** Gemeldet wird 1 mm Rand. Bei 0 mm erzeugt CUPS (cups-filters 2.0) einen fehlerhaften Standard-Papiernamen und der Filter stürzt ab.
 
 ## Bekannte Eigenheiten
+
+- **Bluetooth-Modul verträgt nur begrenzt viele Verbindungsaufbauten:** Beim JD-668BT ist das Bluetooth zweimal nach rund 500 Verbindungen ausgefallen (488 bzw. 507). Der Drucker lief weiter: grüne Lampe, über USB ansprechbar, Tastendruck schob Etiketten vor. Bluetooth (klassisch und BLE) war aber stumm. Weder Tastendruck noch der TSPL-Reset `ESC !R` brachten es zurück, nur Aus- und Einschalten. Davor gibt es ein paar Minuten, in denen SDP noch antwortet, die Verbindung aber nicht mehr zustande kommt. Deshalb hält das Add-on die Verbindung standardmäßig offen (`keep_connected`).
 
 - **Einschalten:** Den Knopf **2 Sekunden halten**. Ein kurzer Druck lässt den Drucker nur kurz anlaufen, er klickt und geht wieder aus. Nach dem Einstecken des Netzteils bleibt er aus. Ist er aus, meldet das Add-on „nicht erreichbar“, und der nächste Auftrag verbindet nach dem Einschalten automatisch.
 

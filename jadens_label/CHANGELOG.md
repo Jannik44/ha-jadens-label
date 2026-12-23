@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.2.0
+
+- **Bluetooth stürzt nicht mehr nach einigen Stunden ab:** Zweimal hat sich das Bluetooth des Druckers nach rund **500 Verbindungsaufbauten** verabschiedet (488 bzw. 507). Der Drucker lief weiter (grüne Lampe, über USB ansprechbar), nur Aus- und Einschalten brachte das Bluetooth zurück. Ursache war das bisherige Vorgehen des Add-ons: jede Minute verbinden, Status abfragen, nach 15 s trennen, also 1440 Verbindungen pro Tag.
+- **Neue Option „Bluetooth-Verbindung halten“ (`keep_connected`, Standard an):** Die Verbindung bleibt offen, der Status wird darüber abgefragt. Neu verbunden wird nur, wenn sie abreißt.
+- **Rückfall:** Ist die Option aus, wird der Status höchstens alle 30 Minuten abgefragt.
+- **Neuer Diagnose-Sensor „Bluetooth-Verbindungen“** (`sensor.jadens_label_connections`): zählt die Verbindungsaufbauten seit dem Start. Mit gehaltener Verbindung sollte er kaum wachsen.
+
 ## 1.1.7
 
 - **Kleine Labels etwas größer:** Im Profil „Automatisch“ werden ausgeschnittene PDF-Labels jetzt bis **130 %** vergrößert, wenn auf dem Etikett Platz ist. Vorher galt höchstens 100 %. Ein Einschreiben (96×54 mm) kommt so mit 130 % heraus, GLS-Labels werden wie bisher verkleinert.

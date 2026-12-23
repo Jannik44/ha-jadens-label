@@ -45,9 +45,12 @@ configuration:
     name: Announce on the network (mDNS/Bonjour)
   printer_name:
     name: Printer name
+  keep_connected:
+    name: Keep Bluetooth connection open
+    description: Recommended. The JD-668BT's Bluetooth module crashes after roughly 500 connection setups; keeping one connection open avoids that. The JADENS phone app can't connect while the add-on runs
   status_interval:
     name: Status poll (s)
-    description: 0 = only while printing
+    description: 0 = only while printing. Without a kept connection at most every 30 minutes
   mqtt_host:
     name: MQTT host (optional)
   mqtt_port:

@@ -170,6 +170,7 @@ type QueueState struct {
 	Waiting   int    `json:"queue"`
 	Labels    int    `json:"labels_printed"`
 	LastJob   string `json:"last_job"`
+	Conns     int    `json:"connections"`
 	Jobs      []Job  `json:"jobs"`
 }
 
@@ -177,6 +178,9 @@ func (q *Queue) State() QueueState {
 	q.mu.Lock()
 	defer q.mu.Unlock()
 	s := QueueState{Status: q.status, Connected: q.connected, Labels: q.store.labels()}
+	if c, ok := q.tr.(connCounter); ok {
+		s.Conns = c.Connections()
+	}
 	for _, j := range q.recent {
 		s.Jobs = append(s.Jobs, *j)
 		if j.State == jsWaiting || j.State == jsPrinting {

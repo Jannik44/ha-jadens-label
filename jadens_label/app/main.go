@@ -35,6 +35,7 @@ type Options struct {
 	RedrawCodes    *bool   `json:"redraw_codes"`
 	Raw9100        *bool   `json:"raw9100"`
 	StatusInterval *int    `json:"status_interval"`
+	KeepConnected  *bool   `json:"keep_connected"`
 	IPP            *bool   `json:"ipp"`
 	IPPPort        int     `json:"ipp_port"`
 	MDNS           *bool   `json:"mdns"`
@@ -55,7 +56,7 @@ func defaultOptions() Options {
 	return Options{Channel: 0, Density: 6, Speed: 3, OffsetXmm: 0, OffsetYmm: 0,
 		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib",
 		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883,
-		IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "JADENS Etikettendrucker"}
+		KeepConnected: boolPtr(true), IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "JADENS Etikettendrucker"}
 }
 
 func loadOptions(path string) Options {
@@ -147,9 +148,9 @@ func main() {
 	case *simulate != "":
 		tr = newSimPrinter(*simulate)
 	case o.MAC != "":
-		tr = newRFCOMM(o.MAC, o.Channel, o.Debug)
+		tr = newRFCOMM(o.MAC, o.Channel, o.Debug, *o.KeepConnected)
 	default:
-		tr = &autoTransport{channel: o.Channel, debug: o.Debug}
+		tr = &autoTransport{channel: o.Channel, debug: o.Debug, keep: *o.KeepConnected}
 	}
 	log.Printf("Drucker: %s · Etikett %s×%s mm, Abstand %s mm · Dichte %d, Geschwindigkeit %d · Versatz %+.1f/%+.1f mm · Kompression %s",
 		tr.Name(), mm(o.WidthMM), mm(o.HeightMM), mm(o.GapMM), st.settings().Density, st.settings().Speed, o.OffsetXmm, o.OffsetYmm, o.Compression)
@@ -314,6 +315,13 @@ func main() {
 	}
 
 	interval := time.Duration(*o.StatusInterval) * time.Second
+	if !*o.KeepConnected && interval > 0 && interval < 30*time.Minute {
+		// Ohne gehaltene Verbindung kostet jede Abfrage einen Verbindungsaufbau – das
+		// Bluetooth-Modul verträgt nur einige hundert davon
+		log.Printf("Statusabfrage ohne gehaltene Verbindung: alle 30 min statt alle %v", interval)
+		interval = 30 * time.Minute
+	}
+	log.Printf("Bluetooth-Verbindung %s, Statusabfrage alle %v", map[bool]string{true: "wird gehalten", false: "nur bei Bedarf"}[*o.KeepConnected], interval)
 	q.Run(interval)
 }
 

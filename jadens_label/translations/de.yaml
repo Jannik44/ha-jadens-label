@@ -50,9 +50,12 @@ configuration:
   printer_name:
     name: Druckername
     description: So erscheint der Drucker im Druckdialog
+  keep_connected:
+    name: Bluetooth-Verbindung halten
+    description: Empfohlen. Die Verbindung bleibt offen, statt für jede Abfrage neu aufgebaut zu werden – das Bluetooth-Modul des JD-668BT stürzt nach rund 500 Verbindungsaufbauten ab. Nachteil – die JADENS-App am Handy kommt nicht an den Drucker, solange das Add-on läuft
   status_interval:
     name: Statusabfrage (s)
-    description: Wie oft der Drucker-Status abgefragt wird. 0 = nur beim Drucken
+    description: Wie oft der Drucker-Status abgefragt wird. 0 = nur beim Drucken. Ohne gehaltene Verbindung höchstens alle 30 Minuten
   mqtt_host:
     name: MQTT Host (optional)
     description: Leer lassen, um den MQTT-Dienst von Home Assistant (Mosquitto) automatisch zu nutzen

@@ -36,6 +36,7 @@ var sensors = []sensorDef{
 	{Key: "queue", Name: "Warteschlange", Unit: "Aufträge", StateClass: "measurement", Icon: "mdi:tray-full"},
 	{Key: "labels_printed", Name: "Gedruckte Etiketten", Unit: "Etiketten", StateClass: "total_increasing", Icon: "mdi:counter"},
 	{Key: "last_job", Name: "Letzter Auftrag", Icon: "mdi:file-document-outline", Category: "diagnostic"},
+	{Key: "connections", Name: "Bluetooth-Verbindungen", Unit: "Verbindungen", StateClass: "total_increasing", Icon: "mdi:bluetooth-connect", Category: "diagnostic"},
 }
 
 type buttonDef struct{ Key, Name, Icon string }
@@ -76,6 +77,7 @@ func flatState(s HAState) map[string]any {
 		"queue":          s.Queue.Waiting,
 		"labels_printed": s.Queue.Labels,
 		"last_job":       s.Queue.LastJob,
+		"connections":    s.Queue.Conns,
 		"density":        s.Settings.Density,
 		"speed":          s.Settings.Speed,
 		"profile":        profileNames[s.Settings.Profile],

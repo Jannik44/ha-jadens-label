@@ -31,6 +31,9 @@ type Transport interface {
 	Name() string
 }
 
+// connCounter: Transporte, die ihre Verbindungsaufbauten zählen (Diagnose-Sensor).
+type connCounter interface{ Connections() int }
+
 var errNoAck = errors.New("Drucker hat den Auftrag nicht bestätigt")
 
 // errPrinterOff: keine Bluetooth-Antwort. Beim JD-668BT heißt das fast immer: ausgeschaltet
@@ -146,6 +149,7 @@ type rfcommPrinter struct {
 	channel int
 	debug   bool
 	idle    time.Duration
+	keep    bool // Verbindung offen halten statt nach Leerlauf zu trennen
 
 	mu         sync.Mutex
 	fd         int
@@ -155,11 +159,23 @@ type rfcommPrinter struct {
 	auto       bool // Kanal kommt per SDP (nicht vom Nutzer) – nach Verbindungsfehlern neu erfragen
 	lastSDPErr error
 	lastHeal   time.Time // letzter Versuch, einen hängenden Verbindungsrest zu lösen
+	conns      int       // erfolgreiche Verbindungsaufbauten seit dem Start
 	timer      *time.Timer
 }
 
-func newRFCOMM(mac string, channel int, debug bool) *rfcommPrinter {
-	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, auto: channel == 0, debug: debug, fd: -1, idle: 15 * time.Second}
+// newRFCOMM: keep = Verbindung dauerhaft halten. Hintergrund: Das Bluetooth-Modul des
+// JD-668BT stürzte zweimal nach rund 500 Verbindungsaufbauten ab (488 bzw. 507), als das
+// Add-on noch jede Minute neu verbunden und nach 15 s Leerlauf getrennt hat. Der Drucker
+// lief weiter, nur Aus- und Einschalten brachte das Bluetooth zurück.
+func newRFCOMM(mac string, channel int, debug, keep bool) *rfcommPrinter {
+	return &rfcommPrinter{mac: strings.ToUpper(mac), channel: channel, auto: channel == 0, debug: debug, keep: keep, fd: -1, idle: 15 * time.Second}
+}
+
+// Connections liefert die Zahl der Verbindungsaufbauten seit dem Start.
+func (p *rfcommPrinter) Connections() int {
+	p.mu.Lock()
+	defer p.mu.Unlock()
+	return p.conns
 }
 
 func (p *rfcommPrinter) Name() string {
@@ -239,8 +255,9 @@ func (p *rfcommPrinter) connect() error {
 	tv := unix.Timeval{Sec: 30}
 	unix.SetsockoptTimeval(fd, unix.SOL_SOCKET, unix.SO_SNDTIMEO, &tv)
 	p.fd = fd
-	if p.debug {
-		log.Printf("Bluetooth: verbunden mit %s", p.mac)
+	p.conns++
+	if p.debug || p.keep {
+		log.Printf("Bluetooth: verbunden mit %s (Verbindung Nr. %d seit Start)", p.mac, p.conns)
 	}
 	if p.needFlush > 0 {
 		p.flush()
@@ -371,6 +388,9 @@ func (p *rfcommPrinter) drain() {
 // use markiert die Verbindung als benutzt und plant das automatische Trennen.
 func (p *rfcommPrinter) use() {
 	p.lastUse = time.Now()
+	if p.keep {
+		return // Verbindung bleibt offen
+	}
 	if p.timer == nil {
 		p.timer = time.AfterFunc(p.idle, p.idleCheck)
 	} else {

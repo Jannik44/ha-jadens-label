@@ -106,6 +106,7 @@ func discoverPrinter() (foundPrinter, error) {
 type autoTransport struct {
 	channel int
 	debug   bool
+	keep    bool
 	onFound func(foundPrinter)
 
 	mu      sync.Mutex
@@ -132,7 +133,7 @@ func (a *autoTransport) get() (*rfcommPrinter, error) {
 		return nil, err
 	}
 	log.Printf("Gefunden: %s (%s)", f.Name, f.MAC)
-	a.inner = newRFCOMM(f.MAC, a.channel, a.debug)
+	a.inner = newRFCOMM(f.MAC, a.channel, a.debug, a.keep)
 	if a.onFound != nil {
 		go a.onFound(f)
 	}
@@ -168,6 +169,16 @@ func (a *autoTransport) Status() (byte, error) {
 		return 0, err
 	}
 	return p.Status()
+}
+
+func (a *autoTransport) Connections() int {
+	a.mu.Lock()
+	in := a.inner
+	a.mu.Unlock()
+	if in == nil {
+		return 0
+	}
+	return in.Connections()
 }
 
 func (a *autoTransport) Close() {

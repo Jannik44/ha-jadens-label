@@ -1,5 +1,5 @@
 name: JADENS Etikettendrucker
-version: "1.1.7"
+version: "1.2.0"
 slug: jadens_label
 description: Druckt Versandlabels, PDFs, Bilder und Text-Etiketten auf dem JADENS 4×6-Thermodrucker per Bluetooth – aus Home Assistant, über das Netzwerk und aus dem Druckdialog von Handy und PC (AirPrint/IPP)
 url: https://github.com/Jannik44/ha-jadens-label
@@ -37,6 +37,7 @@ options:
   ipp_port: 631
   mdns: true
   printer_name: JADENS Etikettendrucker
+  keep_connected: true
   status_interval: 60
 schema:
   mac: match(^(([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2})?$)
@@ -57,6 +58,7 @@ schema:
   ipp_port: port
   mdns: bool
   printer_name: str
+  keep_connected: bool
   status_interval: int(0,3600)
   mqtt_host: str?
   mqtt_port: port?

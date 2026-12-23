@@ -197,7 +197,7 @@ func TestLoadOptionsDefaults(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "o.json")
 	os.WriteFile(p, []byte(`{"mac":"12:34:56:78:9A:BC","density":5,"raw9100":false}`), 0o644)
 	o := loadOptions(p)
-	if o.Density != 5 || o.Speed != 3 || *o.Raw9100 || !*o.RedrawCodes || o.Channel != 0 || o.OffsetXmm != 0 || o.OffsetYmm != 0 || o.Compression != "zlib" {
+	if o.Density != 5 || o.Speed != 3 || *o.Raw9100 || !*o.RedrawCodes || o.Channel != 0 || o.OffsetXmm != 0 || o.OffsetYmm != 0 || o.Compression != "zlib" || !*o.KeepConnected {
 		t.Errorf("Optionen: %+v", o)
 	}
 }

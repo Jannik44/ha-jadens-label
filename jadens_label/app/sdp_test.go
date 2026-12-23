@@ -98,15 +98,33 @@ func TestUncompressedMode0(t *testing.T) {
 }
 
 func TestAutoChannelIsReResolved(t *testing.T) {
-	p := newRFCOMM("12:34:56:78:9A:BC", 0, false)
+	p := newRFCOMM("12:34:56:78:9A:BC", 0, false, false)
 	p.channel = 2 // per SDP gefunden
 	p.retryChannel()
 	if p.channel != 0 {
 		t.Error("automatisch gefundener Kanal muss nach Fehler neu erfragt werden")
 	}
-	fixed := newRFCOMM("12:34:56:78:9A:BC", 3, false)
+	fixed := newRFCOMM("12:34:56:78:9A:BC", 3, false, false)
 	fixed.retryChannel()
 	if fixed.channel != 3 {
 		t.Error("vom Nutzer eingestellter Kanal darf nicht verändert werden")
+	}
+}
+
+// Mit keep bleibt die Verbindung offen: kein Leerlauf-Timer, der trennt.
+func TestKeepConnectedNoIdleDisconnect(t *testing.T) {
+	keep := newRFCOMM("12:34:56:78:9A:BC", 2, false, true)
+	keep.use()
+	if keep.timer != nil {
+		t.Error("keep_connected: es darf kein Trenn-Timer laufen")
+	}
+	idle := newRFCOMM("12:34:56:78:9A:BC", 2, false, false)
+	idle.use()
+	if idle.timer == nil {
+		t.Error("ohne keep_connected muss nach Leerlauf getrennt werden")
+	}
+	idle.timer.Stop()
+	if keep.Connections() != 0 {
+		t.Error("Zähler muss bei 0 beginnen")
 	}
 }

@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.1
+
+- **Textfeld leer:** Im Reiter „Text“ der Oberfläche ist das Feld nicht mehr mit einem Beispiel vorausgefüllt. Das Beispiel steht nur noch als grauer Platzhalter da und muss vor dem eigenen Text nicht erst gelöscht werden.
+
 ## 1.3.0
 
 - **Rastermodus wählbar:** Der Drucker kennt nur Schwarz und Weiß. Graues lässt sich nur als Punktmuster (Rastern) darstellen.

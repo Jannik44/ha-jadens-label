@@ -244,3 +244,18 @@ func TestConnectTimeout(t *testing.T) {
 		t.Errorf("abgelehnte Verbindung muss als echter Fehler kommen, nicht als „aus“: %v", err)
 	}
 }
+
+// Das Textfeld der Oberfläche ist leer und zeigt das Beispiel nur als Platzhalter.
+func TestTextFieldEmptyWithPlaceholder(t *testing.T) {
+	b, _ := webFS.ReadFile("web/index.html")
+	html := string(b)
+	i := strings.Index(html, `<textarea id="text"`)
+	if i < 0 {
+		t.Fatal("Textfeld fehlt")
+	}
+	tag := html[i:]
+	tag = tag[:strings.Index(tag, "</textarea>")]
+	if !strings.Contains(tag, "placeholder=") || !strings.HasSuffix(tag, ">") {
+		t.Errorf("Textfeld vorausgefüllt oder ohne Platzhalter: %q", tag)
+	}
+}

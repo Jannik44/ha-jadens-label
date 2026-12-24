@@ -68,7 +68,7 @@
 
 ## 🖨️ Printing
 
-**Print dialog** – the printer shows up as *JADENS Etikettendrucker* on iPhone, Android, Mac, Windows and Linux. Shipping labels printed from an A4 PDF are cropped back out of the shrunk page and enlarged again (at most by the factor the device shrank A4), so they come out the same as an upload. Manual address: `ipp://homeassistant.local:631/ipp/print`. Over **VPN** mDNS doesn't get through – add the printer once by Home Assistant's IP address (Android: *Default Print Service → ⋮ → Add printer → Add printer by IP address*).
+**Print dialog** – the printer shows up as *JADENS Etikettendrucker* on iPhone, Android, Mac, Windows and Linux. Shipping labels printed from an A4 PDF are cropped back out of the shrunk page and enlarged again (at most by the factor the device shrank A4), so they come out the same as an upload. Manual address: `ipp://homeassistant.local:631/ipp/print`. Over **VPN** mDNS doesn't get through – add the printer once by Home Assistant's IP address. On Android the built-in Default Print Service only looks for printers on Wi-Fi – use e.g. the *Samsung Print Service Plugin* or *Mopria Print Service* and add the printer there by IP.
 
 **Web UI** – open *Etiketten* in the sidebar, drop a PDF or image, check the preview, print.
 

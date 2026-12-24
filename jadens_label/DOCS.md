@@ -34,7 +34,7 @@ Das Add-on ist ein ganz normaler Netzwerkdrucker. Er heißt „JADENS Etikettend
 
 **Über VPN oder aus einem anderen Netz** findet kein Gerät den Drucker von selbst, weil die Ankündigung per mDNS nur im eigenen Netz ankommt. Dann den Drucker einmal mit der IP-Adresse von Home Assistant von Hand hinzufügen. Danach geht das Drucken auch über VPN:
 
-- **Android:** Einstellungen → Verbundene Geräte → Drucken → Standard-Druckdienst → ⋮ → Drucker hinzufügen → „Drucker nach IP-Adresse hinzufügen“ → IP-Adresse von Home Assistant (z. B. `192.168.0.20`).
+- **Android:** Der eingebaute Standard-Druckdienst sucht Drucker nur im WLAN. Ein von Hand eingetragener Drucker erscheint über mobile Daten mit VPN nicht im Druckdialog, und das Add-on bekommt dabei auch keine einzige Anfrage. Es geht mit einem anderen Druckdienst aus dem Play Store, z. B. **Samsung Print Service Plugin** oder **Mopria Print Service**: im Druckdienst „Drucker hinzufügen“ → IP-Adresse von Home Assistant (z. B. `192.168.0.20`). Danach lässt sich darüber auch über VPN drucken.
 - **iPhone/iPad:** iOS kann Drucker nicht von Hand eintragen. Über VPN geht dort nur die Oberfläche in der Home-Assistant-App.
 - **Andere Geräte:** Adresse `ipp://<IP-Adresse>:631/ipp/print` wie oben.
 

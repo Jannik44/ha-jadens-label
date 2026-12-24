@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.3.2
+
+- **Drucker wird im Netz zuverlässig gefunden:** Die Ankündigung im Netz (mDNS/Bonjour) hat jetzt eine eigene, kleine Umsetzung statt der Bibliothek `zeroconf`. Mit der Bibliothek blieben drei Arten von Nachfragen unbeantwortet:
+  - Adresse und Port eines Druckernamens mit Leerzeichen, also auch von „JADENS Etikettendrucker“
+  - der AirPrint-Untertyp `_universal`, nach dem iPhones und Macs suchen
+  - der Hostname `jadens-label.local`
+
+  Geräte, die sich alles aus der ersten Antwort holen (z. B. viele Android-Handys), fanden den Drucker trotzdem. Andere (Linux/Avahi, iPhone, Mac) oft nicht.
+- **Doku – Drucken über VPN:** Über VPN kommt die Ankündigung grundsätzlich nicht an. Den Drucker dann einmal mit der IP-Adresse von Home Assistant hinzufügen. Die Anleitung für Android steht in der Doku.
+
 ## 1.3.1
 
 - **Textfeld leer:** Im Reiter „Text“ der Oberfläche ist das Feld nicht mehr mit einem Beispiel vorausgefüllt. Das Beispiel steht nur noch als grauer Platzhalter da und muss vor dem eigenen Text nicht erst gelöscht werden.

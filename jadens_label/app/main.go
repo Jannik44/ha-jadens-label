@@ -116,6 +116,7 @@ func main() {
 	noHA := flag.Bool("no-ha", false, "Ohne Home Assistant laufen (lokaler Test)")
 	ippAddr := flag.String("ipp", "", "Adresse für den IPP-Druckserver (überschreibt ipp_port), z. B. :8631")
 	noMDNS := flag.Bool("no-mdns", false, "Drucker nicht per mDNS im Netz anmelden")
+	mdnsHost := flag.String("mdns-host", "jadens-label", "Hostname für mDNS (<name>.local)")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags)
 
@@ -317,7 +318,7 @@ func main() {
 			}
 			go func() {
 				time.Sleep(time.Second)
-				if _, err := announceIPP(o.PrinterName, "jadens-label", port, ipps.uuid, "http://jadens-label.local:"+webPort+"/"); err != nil {
+				if _, err := announceIPP(o.PrinterName, *mdnsHost, port, ipps.uuid, "http://"+*mdnsHost+".local:"+webPort+"/"); err != nil {
 					log.Printf("mDNS: %v – Drucker im Gerät von Hand mit der IPP-Adresse hinzufügen", err)
 				}
 			}()

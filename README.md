@@ -4,7 +4,7 @@
 
 **Print shipping labels, PDFs, images and text labels on a JADENS 4×6" thermal printer – over Bluetooth, from Home Assistant and from any device on your network.**
 
-![Version](https://img.shields.io/badge/version-1.3.1-blue)
+![Version](https://img.shields.io/badge/version-1.3.2-blue)
 ![Architectures](https://img.shields.io/badge/arch-aarch64%20%7C%20amd64-informational)
 ![Go](https://img.shields.io/badge/Go-1.23-00ADD8?logo=go&logoColor=white)
 ![Bluetooth SPP](https://img.shields.io/badge/Bluetooth-Classic%20SPP-0082FC?logo=bluetooth&logoColor=white)
@@ -68,7 +68,7 @@
 
 ## 🖨️ Printing
 
-**Print dialog** – the printer shows up as *JADENS Etikettendrucker* on iPhone, Android, Mac, Windows and Linux. Shipping labels printed from an A4 PDF are cropped back out of the shrunk page and enlarged again (at most by the factor the device shrank A4), so they come out the same as an upload. Manual address: `ipp://homeassistant.local:631/ipp/print`.
+**Print dialog** – the printer shows up as *JADENS Etikettendrucker* on iPhone, Android, Mac, Windows and Linux. Shipping labels printed from an A4 PDF are cropped back out of the shrunk page and enlarged again (at most by the factor the device shrank A4), so they come out the same as an upload. Manual address: `ipp://homeassistant.local:631/ipp/print`. Over **VPN** mDNS doesn't get through – add the printer once by Home Assistant's IP address (Android: *Default Print Service → ⋮ → Add printer → Add printer by IP address*).
 
 **Web UI** – open *Etiketten* in the sidebar, drop a PDF or image, check the preview, print.
 

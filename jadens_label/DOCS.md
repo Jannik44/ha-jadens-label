@@ -32,6 +32,12 @@ Das Add-on ist ein ganz normaler Netzwerkdrucker. Er heißt „JADENS Etikettend
   lpadmin -p Etiketten -E -v ipp://<HA-Adresse>:631/ipp/print -m everywhere
   ```
 
+**Über VPN oder aus einem anderen Netz** findet kein Gerät den Drucker von selbst, weil die Ankündigung per mDNS nur im eigenen Netz ankommt. Dann den Drucker einmal mit der IP-Adresse von Home Assistant von Hand hinzufügen. Danach geht das Drucken auch über VPN:
+
+- **Android:** Einstellungen → Verbundene Geräte → Drucken → Standard-Druckdienst → ⋮ → Drucker hinzufügen → „Drucker nach IP-Adresse hinzufügen“ → IP-Adresse von Home Assistant (z. B. `192.168.0.20`).
+- **iPhone/iPad:** iOS kann Drucker nicht von Hand eintragen. Über VPN geht dort nur die Oberfläche in der Home-Assistant-App.
+- **Andere Geräte:** Adresse `ipp://<IP-Adresse>:631/ipp/print` wie oben.
+
 Als Papier gibt es 100×150 mm (bzw. die eingestellte Etikettengröße) und 4×6″.
 
 **Versandlabels über den Druckdialog:** Druckt man ein A4-PDF (z. B. GLS) im Druckdialog, verkleinert das Gerät die ganze A4-Seite auf das Etikett, das Label wäre winzig. Das Add-on erkennt, dass der Inhalt nur einen kleinen Teil der Seite füllt. Es schneidet ihn aus und vergrößert ihn wieder, höchstens um so viel, wie das Gerät A4 verkleinert hat. Weil PDFs als Vektoren ankommen, bleibt alles scharf, und die Codes werden wie gewohnt neu gezeichnet.

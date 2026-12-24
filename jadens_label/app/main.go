@@ -305,6 +305,7 @@ func main() {
 			seed = o.PrinterName
 		}
 		ipps := newIPPServer(q, layout, labelCfg, o.PrinterName, seed, webPort)
+		ipps.debug = o.Debug
 		go func() {
 			log.Printf("Druckdialog (IPP) auf %s – Adresse ipp://<Home-Assistant>:%s/ipp/print", addr, addr[strings.LastIndex(addr, ":")+1:])
 			if err := http.ListenAndServe(addr, ipps); err != nil {

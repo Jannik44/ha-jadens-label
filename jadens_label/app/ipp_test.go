@@ -5,8 +5,10 @@ import (
 	"encoding/binary"
 	"image"
 	"image/png"
+	"log"
 	"net/http"
 	"net/http/httptest"
+	"os"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -306,4 +308,23 @@ func TestDialogEnlargesShrunkLabel(t *testing.T) {
 		t.Error("volle Seite wurde zugeschnitten")
 	}
 	_ = time.Second
+}
+
+// Jede IPP-Anfrage landet im Log, Fehler immer, wiederholte Erfolge gedrosselt.
+func TestIPPRequestLog(t *testing.T) {
+	var buf bytes.Buffer
+	log.SetOutput(&buf)
+	defer log.SetOutput(os.Stderr)
+	s := &ippServer{}
+	r := httptest.NewRequest("POST", "/ipp/print", nil)
+	r.RemoteAddr = "10.8.0.2:40000"
+	r.Header.Set("User-Agent", "Android")
+	s.logRequest(r, "Get-Printer-Attributes", true, "Status 0x0000")
+	s.logRequest(r, "Get-Printer-Attributes", true, "Status 0x0000")
+	s.logRequest(r, "Print-Job", false, "Status 0x040A")
+	s.logRequest(r, "Print-Job", false, "Status 0x040A")
+	out := buf.String()
+	if strings.Count(out, "Get-Printer-Attributes") != 1 || strings.Count(out, "FEHLER") != 2 || !strings.Contains(out, "10.8.0.2") || !strings.Contains(out, "Android") {
+		t.Errorf("Log:\n%s", out)
+	}
 }

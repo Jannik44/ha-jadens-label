@@ -1,5 +1,9 @@
 # Changelog
 
+## 1.3.3
+
+- **Druckdialog-Anfragen im Log:** Jede IPP-Anfrage eines Geräts steht jetzt im Log, mit Adresse, Vorgang (z. B. `Get-Printer-Attributes`, `Print-Job`), Ergebnis, Größe, Dauer und Programm. Fehler stehen immer drin. Erfolgreiche Wiederholungen erscheinen je Gerät und Vorgang höchstens alle 10 Minuten, mit `debug` jede. Damit lässt sich nachvollziehen, warum ein Gerät den Drucker als „nicht verfügbar“ anzeigt.
+
 ## 1.3.2
 
 - **Drucker wird im Netz zuverlässig gefunden:** Die Ankündigung im Netz (mDNS/Bonjour) hat jetzt eine eigene, kleine Umsetzung statt der Bibliothek `zeroconf`. Mit der Bibliothek blieben drei Arten von Nachfragen unbeantwortet:

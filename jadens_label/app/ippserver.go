@@ -75,6 +75,8 @@ type ippServer struct {
 	nextID   int
 	jobs     map[int]*ippJob
 	jobOrder []int
+	seen     map[string]time.Time // Log: wann zuletzt je Gerät und Vorgang
+	debug    bool
 }
 
 func newIPPServer(q *Queue, layout func() Layout, label func() LabelConfig, name, seed, webPort string) *ippServer {
@@ -427,7 +429,49 @@ func (s *ippServer) submit(j *ippJob, format string, data []byte) (uint16, strin
 
 // ---------------------------------------------------------------- HTTP
 
+var ippOpNames = map[uint16]string{opPrintJob: "Print-Job", opValidateJob: "Validate-Job", opCreateJob: "Create-Job",
+	opSendDocument: "Send-Document", opCancelJob: "Cancel-Job", opCancelMyJobs: "Cancel-My-Jobs",
+	opGetJobAttributes: "Get-Job-Attributes", opGetJobs: "Get-Jobs", opGetPrinterAttribs: "Get-Printer-Attributes",
+	opCloseJob: "Close-Job", opIdentifyPrinter: "Identify-Printer"}
+
+func ippOpName(c uint16) string {
+	if n, ok := ippOpNames[c]; ok {
+		return n
+	}
+	return fmt.Sprintf("0x%04X", c)
+}
+
+// logRequest schreibt eine IPP-Anfrage ins Log: Fehler immer, Erfolge je Gerät und
+// Vorgang höchstens alle 10 Minuten (Geräte fragen den Status sekündlich ab), mit
+// debug jede.
+func (s *ippServer) logRequest(r *http.Request, what string, ok bool, detail string) {
+	client := r.RemoteAddr
+	if h, _, err := net.SplitHostPort(client); err == nil {
+		client = h
+	}
+	key := client + " " + what
+	s.mu.Lock()
+	if s.seen == nil {
+		s.seen = map[string]time.Time{}
+	}
+	last, had := s.seen[key]
+	quiet := ok && had && time.Since(last) < 10*time.Minute && !s.debug
+	if !quiet {
+		s.seen[key] = time.Now()
+	}
+	s.mu.Unlock()
+	if quiet {
+		return
+	}
+	res := "ok"
+	if !ok {
+		res = "FEHLER"
+	}
+	log.Printf("IPP: %s %s – %s %s · %s", client, what, res, detail, nonEmpty(r.UserAgent(), "ohne User-Agent"))
+}
+
 func (s *ippServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
+	t0 := time.Now()
 	if r.Method == http.MethodGet && r.URL.Path == "/icon.png" {
 		w.Header().Set("Content-Type", "image/png")
 		w.Write(printerIcon())
@@ -438,22 +482,37 @@ func (s *ippServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
+		s.logRequest(r, "GET "+r.URL.Path, true, "→ Oberfläche")
 		http.Redirect(w, r, "http://"+host+":"+s.webPort+"/", http.StatusFound)
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/ipp") {
+		s.logRequest(r, r.Method+" "+r.URL.Path, false, "kein IPP ("+r.Header.Get("Content-Type")+")")
 		http.Error(w, "IPP erwartet", http.StatusBadRequest)
 		return
 	}
 	body := io.LimitReader(r.Body, maxUpload*2)
 	req, err := decodeIPP(body)
 	if err != nil {
+		s.logRequest(r, "POST "+r.URL.Path, false, "unlesbar: "+err.Error())
 		http.Error(w, err.Error(), http.StatusBadRequest)
 		return
 	}
 	resp := s.handle(r, req, body)
+	out := resp.encode()
 	w.Header().Set("Content-Type", "application/ipp")
-	w.Write(resp.encode())
+	_, werr := w.Write(out)
+	detail := fmt.Sprintf("Status 0x%04X, IPP %d.%d, %s, %d Byte, %d ms", resp.Code, req.Major, req.Minor, r.URL.Path, len(out), time.Since(t0).Milliseconds())
+	if ra := req.strs("requested-attributes"); len(ra) > 0 {
+		detail += fmt.Sprintf(", %d Attribute erfragt", len(ra))
+	}
+	if msg := resp.str("status-message"); msg != "" {
+		detail += ": " + msg
+	}
+	if werr != nil {
+		detail += ", Senden abgebrochen: " + werr.Error()
+	}
+	s.logRequest(r, ippOpName(req.Code), resp.Code < 0x0400 && werr == nil, detail)
 }
 
 func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg {

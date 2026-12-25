@@ -54,10 +54,10 @@ func TestRegenerateDatamatrixAndQR(t *testing.T) {
 	target := Threshold(resizeGray(hi, 400, 225), 128)
 	notes := regenerateCodes(target, hi, k, 0, true)
 	if len(notes) != 2 {
-		t.Fatalf("erwartet 2 neu gezeichnete Codes, Notizen: %v", notes)
+		t.Fatalf("erwartet 2 redrawne Codes, Notizen: %v", notes)
 	}
 	for _, n := range notes {
-		if !strings.Contains(n, "neu gezeichnet") || !strings.Contains(n, "→ 3 Punkte") {
+		if !strings.Contains(n, "redrawn") || !strings.Contains(n, "→ 3 dots") {
 			t.Errorf("unerwartet: %s", n)
 		}
 	}
@@ -86,7 +86,7 @@ func TestFindCandidatesIgnoresText(t *testing.T) {
 	}
 }
 
-// Wird ein Code beim Neuzeichnen kleiner (4,4 → 4 Punkte/Modul), dürfen keine Reste des
+// Wird ein Code beim Neuzeichnen kleiner (4,4 → 4 dots/Modul), dürfen keine Reste des
 // alten als Rand stehen bleiben – sonst ist die Ruhezone kaputt (bei 130 % passiert).
 func TestRegenerateShrinkingLeavesNoRemnants(t *testing.T) {
 	const k = 4.0
@@ -95,7 +95,7 @@ func TestRegenerateShrinkingLeavesNoRemnants(t *testing.T) {
 	n := drawCode(t, hi, datamatrix.NewDataMatrixWriter(), gozxing.BarcodeFormat_DATA_MATRIX, text, 200, 200, 4.4*k)
 	target := Threshold(resizeGray(hi, 225, 225), 128)
 	notes := regenerateCodes(target, hi, k, 0, true)
-	if len(notes) != 1 || !strings.Contains(notes[0], "→ 4 Punkte") {
+	if len(notes) != 1 || !strings.Contains(notes[0], "→ 4 dots") {
 		t.Fatalf("erwartet Neuzeichnen auf 4 Punkte: %v", notes)
 	}
 	// Ruhezone: Ring von 2 Punkten um das neue Symbol muss weiß sein

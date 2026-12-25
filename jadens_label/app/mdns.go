@@ -223,7 +223,7 @@ func announceIPP(name, host string, port int, uuid, adminURL string) (func(), er
 		host: host, port: port,
 		txt: []string{
 			"txtvers=1", "qtotal=1", "rp=ipp/print",
-			"ty=JADENS 4x6 Labeldrucker", "product=(JADENS 4x6 Labeldrucker)",
+			"ty=BT Label Printer", "product=(BT Label Printer)",
 			"note=Home Assistant", "priority=50",
 			"pdl=application/pdf,image/urf,image/pwg-raster,image/jpeg,image/png",
 			"URF=V1.4,CP1,W8,RS300,IS1,MT1",
@@ -242,7 +242,7 @@ func announceIPP(name, host string, port int, uuid, adminURL string) (func(), er
 			all = append(all, ip.String())
 		}
 	}
-	log.Printf("mDNS: „%s“ als %s.local (%s) angemeldet – über VPN nicht sichtbar, dort ipp://<IP>:%d/ipp/print von Hand eintragen", name, host, strings.Join(all, ", "), port)
+	log.Printf("mDNS: \"%s\" announced as %s.local (%s). Not visible over VPN; there enter ipp://<IP>:%d/ipp/print by hand", name, host, strings.Join(all, ", "), port)
 	return r.shutdown, nil
 }
 
@@ -290,7 +290,7 @@ func (r *mdnsResponder) announce(ttl int) {
 func (r *mdnsResponder) send(m *dns.Msg, ifIndex int, to net.Addr) {
 	b, err := m.Pack()
 	if err != nil {
-		log.Printf("mDNS: Antwort nicht packbar: %v", err)
+		log.Printf("mDNS: could not build reply: %v", err)
 		return
 	}
 	r.mu.Lock()

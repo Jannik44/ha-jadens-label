@@ -144,13 +144,13 @@ func TestRESTPreviewMultipartPNG(t *testing.T) {
 	if res.Pages != 1 || len(res.Images) != 1 || !strings.HasPrefix(res.Images[0], "data:image/png;base64,") {
 		t.Errorf("Vorschau unplausibel: %d Seiten", res.Pages)
 	}
-	// Rastermodus per Parameter
+	// raster mode per Parameter
 	req = httptest.NewRequest("POST", "/api/preview?raster=quatsch", strings.NewReader("x"))
 	req.Header.Set("Content-Type", "application/pdf")
 	rec = httptest.NewRecorder()
 	srv.routes().ServeHTTP(rec, req)
-	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "Rastermodus") {
-		t.Errorf("unbekannter Rastermodus: %d %s", rec.Code, rec.Body)
+	if rec.Code != http.StatusBadRequest || !strings.Contains(rec.Body.String(), "raster mode") {
+		t.Errorf("unbekannter raster mode: %d %s", rec.Code, rec.Body)
 	}
 	// unbekanntes Profil
 	req = httptest.NewRequest("POST", "/api/print?profile=quatsch", strings.NewReader("x"))
@@ -205,7 +205,7 @@ func TestLoadOptionsDefaults(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "o.json")
 	os.WriteFile(p, []byte(`{"mac":"12:34:56:78:9A:BC","density":5,"raw9100":false}`), 0o644)
 	o := loadOptions(p)
-	if o.Density != 5 || o.Speed != 3 || *o.Raw9100 || !*o.RedrawCodes || o.Channel != 0 || o.OffsetXmm != 0 || o.OffsetYmm != 0 || o.Compression != "zlib" || !*o.KeepConnected {
+	if o.Density != 5 || o.Speed != 2 || *o.Raw9100 || !*o.RedrawCodes || o.Channel != 0 || o.OffsetXmm != 0 || o.OffsetYmm != 0 || o.Compression != "none" || !*o.KeepConnected {
 		t.Errorf("Optionen: %+v", o)
 	}
 }

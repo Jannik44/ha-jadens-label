@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="de">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Etiketten</title>
+<title>Labels</title>
 <style>
 :root{--bg:#f3f4f6;--card:#fff;--fg:#1f2328;--mut:#5f6872;--line:#dfe3e8;--acc:#03a9f4;--acc-fg:#fff;--ok:#2e7d32;--bad:#c62828;--warn:#b26a00;--paper:#fff}
 @media (prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111418;--card:#1c2026;--fg:#e6e8eb;--mut:#9aa3ad;--line:#2d333b;--acc:#29b6f6;--acc-fg:#06121a;--ok:#66bb6a;--bad:#ef5350;--warn:#ffb74d;--paper:#f7f7f5}}
@@ -50,36 +50,36 @@ button.b:disabled{opacity:.5;cursor:default}
 </head>
 <body>
 <main>
-<h1>🏷️ Etiketten</h1>
+<h1>🏷️ Labels</h1>
 <div class="grid">
 <div>
   <div class="card">
     <div class="tabs">
-      <button class="tab on" data-tab="file">Datei</button>
+      <button class="tab on" data-tab="file">File</button>
       <button class="tab" data-tab="url">URL</button>
       <button class="tab" data-tab="text">Text</button>
     </div>
     <div id="t-file">
-      <div class="drop" id="drop"><b>PDF oder Bild hierher ziehen</b><br>oder klicken zum Auswählen<br><span id="fname"></span></div>
+      <div class="drop" id="drop"><b>Drop a PDF or image here</b><br>or tap to choose<br><span id="fname"></span></div>
       <input type="file" id="file" accept="application/pdf,image/*" class="hide">
     </div>
     <div id="t-url" class="hide">
-      <label for="url">Adresse einer PDF- oder Bilddatei</label>
+      <label for="url">Address of a PDF or image file</label>
       <input type="url" id="url" placeholder="https://…/label.pdf">
     </div>
     <div id="t-text" class="hide">
       <label for="text">Text</label>
-      <textarea id="text" placeholder="# Werkstatt&#10;Kiste 12: Schrauben M4&#10;---&#10;QR: https://homeassistant.lan:8123&#10;BC: KISTE-012"></textarea>
-      <p class="help"><code># …</code> Überschrift · <code>QR: …</code> QR-Code · <code>BC: …</code> Barcode · <code>---</code> Linie · sonst normaler Text</p>
+      <textarea id="text" placeholder="# Bin 1&#10;Cables and adapters&#10;---&#10;QR: https://example.com&#10;BC: BIN-001"></textarea>
+      <p class="help"><code># …</code> heading · <code>QR: …</code> QR code · <code>BC: …</code> barcode · <code>---</code> line · anything else is plain text</p>
     </div>
     <div class="row" id="opts">
-      <div><label for="profile">Profil</label><select id="profile"></select></div>
+      <div><label for="profile">Profile</label><select id="profile"></select></div>
       <div><label for="raster">Raster</label><select id="raster"></select></div>
-      <div><label for="copies">Kopien</label><input type="number" id="copies" min="1" max="100" value="1"></div>
+      <div><label for="copies">Copies</label><input type="number" id="copies" min="1" max="100" value="1"></div>
     </div>
     <div class="btns">
-      <button class="b" id="bprev">Vorschau</button>
-      <button class="b p" id="bprint">Drucken</button>
+      <button class="b" id="bprev">Preview</button>
+      <button class="b p" id="bprint">Print</button>
     </div>
     <div class="msg" id="msg"></div>
     <div class="prev" id="prev"></div>
@@ -88,22 +88,30 @@ button.b:disabled{opacity:.5;cursor:default}
 </div>
 <div>
   <div class="card">
-    <h2>Drucker</h2>
+    <h2>Printer</h2>
+    <label for="size">Loaded label size</label><select id="size"></select>
+    <br><br>
     <dl class="stat">
       <dt>Status</dt><dd id="s-status">…</dd>
       <dt>Bluetooth</dt><dd id="s-conn">…</dd>
-      <dt>Warteschlange</dt><dd id="s-queue">…</dd>
-      <dt>Gedruckt</dt><dd id="s-labels">…</dd>
-      <dt>Dichte / Tempo</dt><dd id="s-set">…</dd>
+      <dt>Queue</dt><dd id="s-queue">…</dd>
+      <dt>Printed</dt><dd id="s-labels">…</dd>
+      <dt>Density / speed</dt><dd id="s-set">…</dd>
     </dl>
     <div class="btns">
-      <button class="b" data-btn="test_label">Testetikett</button>
-      <button class="b" data-btn="feed">Vorschub</button>
-      <button class="b" data-btn="calibrate">Kalibrieren</button>
+      <button class="b" data-btn="test_label">Test label</button>
+      <button class="b" data-btn="feed">Feed</button>
+      <button class="b" data-btn="calibrate">Calibrate</button>
     </div>
   </div>
   <div class="card">
-    <h2>Letzte Aufträge</h2>
+    <h2>Logo for Kept labels</h2>
+    <p class="help" id="logostate"></p>
+    <input type="file" id="logo" accept="image/png,image/jpeg">
+    <div class="btns"><button class="b" id="logodel">Remove logo</button></div>
+  </div>
+  <div class="card">
+    <h2>Recent jobs</h2>
     <table class="jobs" id="jobs"></table>
   </div>
   <div class="card help" id="info"></div>
@@ -129,9 +137,9 @@ drop.addEventListener('drop',e=>{if(e.dataTransfer.files.length)setFile(e.dataTr
 function setFile(f){file=f;$('fname').textContent=f?'📄 '+f.name:'';if(f)run(false)}
 function form(){
   const fd=new FormData();
-  if(tab==='file'){if(!file)throw new Error('Bitte zuerst eine Datei wählen');fd.append('file',file);}
-  if(tab==='url'){const u=$('url').value.trim();if(!u)throw new Error('Bitte eine URL eingeben');fd.append('url',u);}
-  if(tab==='text'){const t=$('text').value;if(!t.trim())throw new Error('Bitte Text eingeben');fd.append('text',t);}
+  if(tab==='file'){if(!file)throw new Error('Choose a file first');fd.append('file',file);}
+  if(tab==='url'){const u=$('url').value.trim();if(!u)throw new Error('Enter a URL');fd.append('url',u);}
+  if(tab==='text'){const t=$('text').value;if(!t.trim())throw new Error('Enter some text');fd.append('text',t);}
   fd.append('profile',$('profile').value);fd.append('raster',$('raster').value);fd.append('copies',$('copies').value);
   return fd;
 }
@@ -143,39 +151,54 @@ async function run(print){
     const r=await fetch(print?'api/print':'api/preview',{method:'POST',body:fd});
     const j=await r.json();
     if(!r.ok)throw new Error(j.error||r.statusText);
-    if(print){msg(`Auftrag ${j.job} eingereiht: ${j.pages} Seite(n) × ${j.copies}`,true);refresh()}
+    if(print){msg(`Job ${j.job} queued: ${j.pages} page(s) × ${j.copies}`,true);refresh()}
     else{
-      $('prev').innerHTML='';(j.images||[]).forEach(src=>{const i=new Image();i.src=src;i.alt='Vorschau';$('prev').appendChild(i)});
-      if(j.pages>(j.images||[]).length)msg(`${j.pages} Seiten, Vorschau zeigt die ersten ${j.images.length}`,true);
+      $('prev').innerHTML='';(j.images||[]).forEach(src=>{const i=new Image();i.src=src;i.alt='Preview';$('prev').appendChild(i)});
+      if(j.pages>(j.images||[]).length)msg(`${j.pages} pages, preview shows the first ${j.images.length}`,true);
     }
     $('notes').innerHTML='';(j.notes||[]).forEach(n=>{const li=document.createElement('li');li.textContent=n;$('notes').appendChild(li)});
   }catch(e){msg(e.message,false)}finally{btn.disabled=false}
 }
+$('size').onchange=async()=>{
+  const el=$('size');el.blur();
+  try{const r=await fetch('api/size/'+el.value,{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error);
+    msg('Label size saved. Load those labels, then tap Calibrate.',true);$('prev').innerHTML=''}
+  catch(e){msg(e.message,false)}refresh();
+};
+async function logo(opts){
+  try{const r=await fetch('api/logo',opts);const j=await r.json();if(!r.ok)throw new Error(j.error);msg('Logo updated',true)}
+  catch(e){msg(e.message,false)}refresh();
+}
+$('logo').onchange=e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append('file',f);logo({method:'POST',body:fd});e.target.value=''};
+$('logodel').onclick=()=>logo({method:'DELETE'});
 $('bprev').onclick=()=>run(false);
 $('bprint').onclick=()=>run(true);
 document.querySelectorAll('[data-btn]').forEach(b=>b.onclick=async()=>{
   b.disabled=true;
-  try{const r=await fetch('api/button/'+b.dataset.btn,{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error);msg(b.textContent+': gesendet',true)}
+  try{const r=await fetch('api/button/'+b.dataset.btn,{method:'POST'});const j=await r.json();if(!r.ok)throw new Error(j.error);msg(b.textContent+': sent',true)}
   catch(e){msg(e.message,false)}finally{b.disabled=false;setTimeout(refresh,1500)}
 });
-const cls=s=>({'bereit':'ok','druckt':'ok','nicht erreichbar':'bad','unbekannt':''}[s]??'warn');
+const cls=s=>({'ready':'ok','printing':'ok','unreachable':'bad','unknown':''}[s]??'warn');
 let profLoaded=false;
 async function refresh(){
   try{
     const j=await(await fetch('api/status')).json();const p=j.printer;
     $('s-status').innerHTML=`<span class="dot ${cls(p.status)}"></span>${p.status}`;
-    $('s-conn').textContent=p.connected?'verbunden':'getrennt';
+    $('s-conn').textContent=p.connected?'connected':'disconnected';
     $('s-queue').textContent=p.queue;
-    $('s-labels').textContent=p.labels_printed+' Etiketten';
+    $('s-labels').textContent=p.labels_printed+' labels';
     $('s-set').textContent=j.settings.density+' / '+j.settings.speed;
     if(!profLoaded){
       j.profiles.forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('profile').appendChild(o)});
       $('profile').value=j.settings.profile;profLoaded=true;
       (j.rasters||[]).forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('raster').appendChild(o)});
       $('raster').value=j.settings.raster||'auto';
-      const i=j.info;$('info').innerHTML=`<b>Netzwerkdruck</b><br>REST: <code>curl -F file=@label.pdf http://${location.hostname}:${i.port}/api/print</code>`+(i.raw9100?`<br>Roh-TSPL/PDF: Port <code>9100</code>`:'')+`<br>Etikett ${i.label}`;
+      (j.sizes||[]).forEach(x=>{const o=document.createElement('option');o.value=x.id;o.textContent=x.name;$('size').appendChild(o)});
+      const i=j.info;$('info').innerHTML=`<b>Network printing</b><br>REST: <code>curl -F file=@label.pdf http://${location.hostname}:${i.port}/api/print</code>`+(i.raw9100?`<br>Raw TSPL/PDF: Port <code>9100</code>`:'')+``;
     }
-    $('jobs').innerHTML=(p.jobs||[]).slice(0,10).map(x=>`<tr><td>${new Date(x.created).toLocaleTimeString('de-DE',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.name)}<br><span class="help">${esc(x.source)}${x.error?' – '+esc(x.error):''}</span></td><td class="st"><span class="dot ${x.state==='fertig'?'ok':x.state==='Fehler'?'bad':'warn'}"></span>${x.state}</td></tr>`).join('')||'<tr><td class="help">noch keine</td></tr>';
+    if(document.activeElement!==$('size'))$('size').value=j.settings.size;
+    $('logostate').textContent=j.logo?'A logo is saved on this device.':'No logo yet.';
+    $('jobs').innerHTML=(p.jobs||[]).slice(0,10).map(x=>`<tr><td>${new Date(x.created).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.name)}<br><span class="help">${esc(x.source)}${x.error?' – '+esc(x.error):''}</span></td><td class="st"><span class="dot ${x.state==='done'?'ok':x.state==='Error'?'bad':'warn'}"></span>${x.state}</td></tr>`).join('')||'<tr><td class="help">none yet</td></tr>';
   }catch(e){}
 }
 const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));

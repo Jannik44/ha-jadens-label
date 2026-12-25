@@ -236,7 +236,7 @@ func (s *ippServer) printerAttributes(r *http.Request) []ippAttr {
 		iTime("printer-state-change-date-time", s.started),
 		iInt("printer-state-change-time", 1),
 		ippAttr{"printer-supply", []ippValue{{tagOctetString, []byte("index=1;class=supplyThatIsConsumed;type=other;unit=other;maxcapacity=-2;level=-3;colorantname=unknown;")}}},
-		iText("printer-supply-description", "Etiketten"),
+		iText("printer-supply-description", "Labels"),
 		iStr(tagLanguage, "natural-language-configured", "de"),
 		iEnum("operations-supported", ippOperations...),
 		iEnum("orientation-requested-default", 3),
@@ -251,12 +251,12 @@ func (s *ippServer) printerAttributes(r *http.Request) []ippAttr {
 		iEnum("print-quality-supported", 4),
 		iKey("print-scaling-default", "auto"),
 		iKey("print-scaling-supported", "auto", "fit", "fill", "none"),
-		iText("printer-device-id", "MFG:JADENS;MDL:4x6 Labeldrucker;CMD:PDF,URF,PWGRaster;"),
+		iText("printer-device-id", "MFG:Generic;MDL:BT Label Printer;CMD:PDF,URF,PWGRaster;"),
 		iText("printer-info", s.name),
 		iBool("printer-is-accepting-jobs", true),
 		iKey("printer-kind", "labels"),
 		iText("printer-location", "Home Assistant"),
-		iText("printer-make-and-model", "JADENS 4x6 Labeldrucker"),
+		iText("printer-make-and-model", "BT Label Printer"),
 		iStr(tagURI, "printer-more-info", more),
 		iStr(tagName, "printer-name", s.name),
 		iRes("printer-resolution-default", 203),
@@ -317,7 +317,7 @@ func (s *ippServer) newJob(m *ippMsg) *ippJob {
 		j.copies = n
 	}
 	if j.name == "" {
-		j.name = "Druckauftrag"
+		j.name = "Print job"
 	}
 	for _, g := range []byte{tagOperation, tagJob} {
 		if a, ok := m.attr(g, "page-ranges"); ok {
@@ -398,21 +398,21 @@ func (s *ippServer) jobAttrs(r *http.Request, j *ippJob) []ippAttr {
 // submit rastert das Dokument und reiht es ein.
 func (s *ippServer) submit(j *ippJob, format string, data []byte) (uint16, string) {
 	if len(bytes.TrimSpace(data)) == 0 {
-		return stBadRequest, "leeres Dokument"
+		return stBadRequest, "empty document"
 	}
 	pages, err := RenderDocument(data, profDialog, s.layout())
 	if err != nil {
 		j.failed = err.Error()
-		log.Printf("IPP: Auftrag %d (%s): %v", j.id, format, err)
-		if strings.Contains(err.Error(), "unbekanntes Format") {
+		log.Printf("IPP: job %d (%s): %v", j.id, format, err)
+		if strings.Contains(err.Error(), "unknown format") {
 			return stFormatUnsupported, err.Error()
 		}
 		return stInternalError, err.Error()
 	}
-	qj := &Job{Name: j.name, Source: "Druckdialog " + nonEmpty(j.user, ""), Copies: j.copies}
+	qj := &Job{Name: j.name, Source: "Print dialog " + nonEmpty(j.user, ""), Copies: j.copies}
 	pages = selectPages(pages, j.ranges)
 	if len(pages) == 0 {
-		j.failed = "keine Seite im gewählten Bereich"
+		j.failed = "no page in the selected range"
 		return stBadRequest, j.failed
 	}
 	for _, p := range pages {
@@ -423,7 +423,7 @@ func (s *ippServer) submit(j *ippJob, format string, data []byte) (uint16, strin
 	j.qjob = qj
 	s.mu.Unlock()
 	s.q.Submit(qj)
-	log.Printf("IPP: Auftrag %d „%s“ von %s (%s, %d Seite(n)): %s", j.id, j.name, nonEmpty(j.user, "?"), format, len(pages), strings.Join(qj.Notes, ", "))
+	log.Printf("IPP: job %d \"%s\" from %s (%s, %d page(s)): %s", j.id, j.name, nonEmpty(j.user, "?"), format, len(pages), strings.Join(qj.Notes, ", "))
 	return stOK, ""
 }
 
@@ -465,9 +465,9 @@ func (s *ippServer) logRequest(r *http.Request, what string, ok bool, detail str
 	}
 	res := "ok"
 	if !ok {
-		res = "FEHLER"
+		res = "ERROR"
 	}
-	log.Printf("IPP: %s %s – %s %s · %s", client, what, res, detail, nonEmpty(r.UserAgent(), "ohne User-Agent"))
+	log.Printf("IPP: %s %s – %s %s · %s", client, what, res, detail, nonEmpty(r.UserAgent(), "no User-Agent"))
 }
 
 func (s *ippServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
@@ -482,13 +482,13 @@ func (s *ippServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		if h, _, err := net.SplitHostPort(host); err == nil {
 			host = h
 		}
-		s.logRequest(r, "GET "+r.URL.Path, true, "→ Oberfläche")
+		s.logRequest(r, "GET "+r.URL.Path, true, "→ web page")
 		http.Redirect(w, r, "http://"+host+":"+s.webPort+"/", http.StatusFound)
 		return
 	}
 	if r.Method != http.MethodPost || !strings.HasPrefix(r.Header.Get("Content-Type"), "application/ipp") {
-		s.logRequest(r, r.Method+" "+r.URL.Path, false, "kein IPP ("+r.Header.Get("Content-Type")+")")
-		http.Error(w, "IPP erwartet", http.StatusBadRequest)
+		s.logRequest(r, r.Method+" "+r.URL.Path, false, "not IPP ("+r.Header.Get("Content-Type")+")")
+		http.Error(w, "IPP expected", http.StatusBadRequest)
 		return
 	}
 	body := io.LimitReader(r.Body, maxUpload*2)
@@ -502,15 +502,15 @@ func (s *ippServer) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	out := resp.encode()
 	w.Header().Set("Content-Type", "application/ipp")
 	_, werr := w.Write(out)
-	detail := fmt.Sprintf("Status 0x%04X, IPP %d.%d, %s, %d Byte, %d ms", resp.Code, req.Major, req.Minor, r.URL.Path, len(out), time.Since(t0).Milliseconds())
+	detail := fmt.Sprintf("status 0x%04X, IPP %d.%d, %s, %d bytes, %d ms", resp.Code, req.Major, req.Minor, r.URL.Path, len(out), time.Since(t0).Milliseconds())
 	if ra := req.strs("requested-attributes"); len(ra) > 0 {
-		detail += fmt.Sprintf(", %d Attribute erfragt", len(ra))
+		detail += fmt.Sprintf(", %d attributes requested", len(ra))
 	}
 	if msg := resp.str("status-message"); msg != "" {
 		detail += ": " + msg
 	}
 	if werr != nil {
-		detail += ", Senden abgebrochen: " + werr.Error()
+		detail += ", sending aborted: " + werr.Error()
 	}
 	s.logRequest(r, ippOpName(req.Code), resp.Code < 0x0400 && werr == nil, detail)
 }
@@ -528,10 +528,10 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 	}
 	if req.Major < 1 || req.Major > 2 {
 		resp.Major, resp.Minor = 2, 0
-		return status(stVersionNotSupp, "IPP-Version nicht unterstützt")
+		return status(stVersionNotSupp, "IPP version not supported")
 	}
 	if req.ReqID == 0 {
-		return status(stBadRequest, "request-id 0 ist ungültig")
+		return status(stBadRequest, "request-id 0 is invalid")
 	}
 	if msg := validateOperation(req); msg != "" {
 		return status(stBadRequest, msg)
@@ -546,13 +546,13 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 
 	case opValidateJob:
 		if format != "" && !formatOK(format) {
-			return status(stFormatUnsupported, "Format "+format+" nicht unterstützt")
+			return status(stFormatUnsupported, "Format "+format+" not supported")
 		}
 		return status(stOK, "")
 
 	case opPrintJob:
 		if format != "" && !formatOK(format) {
-			return status(stFormatUnsupported, "Format "+format+" nicht unterstützt")
+			return status(stFormatUnsupported, "Format "+format+" not supported")
 		}
 		data, err := readDoc()
 		if err != nil {
@@ -574,16 +574,16 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 		id := jobIDOf(req)
 		j := s.job(id)
 		if j == nil {
-			return status(stNotFound, "Auftrag unbekannt")
+			return status(stNotFound, "unknown job")
 		}
 		if _, ok := req.attr(tagOperation, "last-document"); !ok {
-			return status(stBadRequest, "last-document fehlt")
+			return status(stBadRequest, "last-document missing")
 		}
 		if j.qjob != nil || j.canceled {
-			return status(stNotPossible, "Auftrag hat schon ein Dokument")
+			return status(stNotPossible, "job already has a document")
 		}
 		if format != "" && !formatOK(format) {
-			return status(stFormatUnsupported, "Format "+format+" nicht unterstützt")
+			return status(stFormatUnsupported, "Format "+format+" not supported")
 		}
 		data, err := readDoc()
 		if err != nil {
@@ -603,13 +603,13 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 		id := jobIDOf(req)
 		j := s.job(id)
 		if j == nil {
-			return status(stNotFound, "Auftrag unbekannt")
+			return status(stNotFound, "unknown job")
 		}
 		if st, _ := s.jobState(j); st >= 7 {
-			return status(stNotPossible, "Auftrag ist schon abgeschlossen")
+			return status(stNotPossible, "job is already finished")
 		}
 		if j.qjob != nil && !s.q.Cancel(j.qjob) {
-			return status(stNotPossible, "Auftrag wird schon gedruckt")
+			return status(stNotPossible, "job is already printing")
 		}
 		j.canceled = true
 		return status(stOK, "")
@@ -618,7 +618,7 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 		id := jobIDOf(req)
 		j := s.job(id)
 		if j == nil {
-			return status(stNotFound, "Auftrag unbekannt")
+			return status(stNotFound, "unknown job")
 		}
 		resp.Groups = append(resp.Groups, ippGroup{tagJob, s.jobAttrs(r, j)})
 		return status(stOK, "")
@@ -676,7 +676,7 @@ func (s *ippServer) handle(r *http.Request, req *ippMsg, body io.Reader) *ippMsg
 	case opCloseJob, opIdentifyPrinter:
 		return status(stOK, "")
 	}
-	return status(stOpNotSupported, fmt.Sprintf("Operation 0x%04x nicht unterstützt", req.Code))
+	return status(stOpNotSupported, fmt.Sprintf("operation 0x%04x not supported", req.Code))
 }
 
 // selectPages behält nur Seiten in den Bereichen (1-basiert); ohne Bereiche alle.
@@ -728,15 +728,15 @@ func filterJobAttrs(all []ippAttr, requested []string) []ippAttr {
 // attributes-charset, dann attributes-natural-language, dazu printer-uri bzw. job-uri.
 func validateOperation(m *ippMsg) string {
 	if len(m.Groups) == 0 || m.Groups[0].Tag != tagOperation || len(m.Groups[0].Attrs) < 2 {
-		return "Operationsattribute fehlen"
+		return "operation attributes missing"
 	}
 	a := m.Groups[0].Attrs
 	if a[0].Name != "attributes-charset" || a[1].Name != "attributes-natural-language" {
-		return "attributes-charset und attributes-natural-language müssen zuerst kommen"
+		return "attributes-charset and attributes-natural-language must come first"
 	}
 	if _, ok := m.attr(tagOperation, "printer-uri"); !ok {
 		if _, ok := m.attr(tagOperation, "job-uri"); !ok {
-			return "printer-uri fehlt"
+			return "printer-uri missing"
 		}
 	}
 	return ""

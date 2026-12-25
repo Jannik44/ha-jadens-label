@@ -34,12 +34,12 @@ type Transport interface {
 // connCounter: Transporte, die ihre Verbindungsaufbauten zählen (Diagnose-Sensor).
 type connCounter interface{ Connections() int }
 
-var errNoAck = errors.New("Drucker hat den Auftrag nicht bestätigt")
+var errNoAck = errors.New("printer did not confirm the job")
 
 // errPrinterOff: keine Bluetooth-Antwort. Beim JD-668BT heißt das fast immer: ausgeschaltet
 // (der Knopf leuchtet nicht). Er schaltet sich nach dem Einstecken nicht selbst ein, und
 // ein kurzer Druck auf den Knopf lässt ihn nur kurz anlaufen – zum Einschalten 2 s halten.
-var errPrinterOff = errors.New("Drucker antwortet nicht – ausgeschaltet? Zum Einschalten den Knopf 2 Sekunden halten")
+var errPrinterOff = errors.New("printer is not responding. Is it switched off? Hold its button for 2 seconds to turn it on")
 
 // connectTimeout baut eine Verbindung nicht blockierend mit Zeitlimit auf und lässt den
 // Socket danach blockierend zurück. Unterbrechungen (EINTR) durch Signale der
@@ -127,7 +127,7 @@ func readRetry(fd int, b []byte) (int, error) {
 // errNoConnect: Der Drucker meldet sich per Funk, die Verbindung kommt aber nicht zustande
 // (am 22.12. morgens so gesehen: „connection timed out“ statt „host is down“). Das ist
 // kein ausgeschalteter Drucker und wird deshalb getrennt gemeldet.
-var errNoConnect = errors.New("Drucker ist per Funk da, die Verbindung kommt aber nicht zustande (Zeitüberschreitung)")
+var errNoConnect = errors.New("printer is visible but the connection timed out")
 
 // offErrno: Das Gerät meldet sich per Funk gar nicht – ausgeschaltet oder außer Reichweite.
 func offErrno(e unix.Errno) bool {
@@ -180,9 +180,9 @@ func (p *rfcommPrinter) Connections() int {
 
 func (p *rfcommPrinter) Name() string {
 	if p.channel == 0 {
-		return fmt.Sprintf("Bluetooth %s (Kanal automatisch)", p.mac)
+		return fmt.Sprintf("Bluetooth %s (channel automatic)", p.mac)
 	}
-	return fmt.Sprintf("Bluetooth %s Kanal %d", p.mac, p.channel)
+	return fmt.Sprintf("Bluetooth %s channel %d", p.mac, p.channel)
 }
 
 // resolveChannel ermittelt den RFCOMM-Kanal per SDP, falls keiner eingestellt ist.
@@ -198,11 +198,11 @@ func (p *rfcommPrinter) resolveChannel() {
 		return
 	}
 	if err != nil {
-		log.Printf("Bluetooth: Kanalsuche per SDP fehlgeschlagen (%v) – versuche Kanal 2", err)
+		log.Printf("Bluetooth: channel search via SDP failed (%v), trying channel 2", err)
 		p.fallback = true
 		ch = 2
 	} else {
-		log.Printf("Bluetooth: serielle Schnittstelle auf RFCOMM-Kanal %d (per SDP)", ch)
+		log.Printf("Bluetooth: serial port on RFCOMM channel %d (via SDP)", ch)
 	}
 	p.channel = ch
 }
@@ -211,12 +211,12 @@ func parseMAC(s string) ([6]byte, error) {
 	var a [6]byte
 	parts := strings.Split(s, ":")
 	if len(parts) != 6 {
-		return a, fmt.Errorf("ungültige MAC-Adresse %q", s)
+		return a, fmt.Errorf("invalid MAC address %q", s)
 	}
 	for i, h := range parts {
 		v, err := strconv.ParseUint(h, 16, 8)
 		if err != nil {
-			return a, fmt.Errorf("ungültige MAC-Adresse %q", s)
+			return a, fmt.Errorf("invalid MAC address %q", s)
 		}
 		a[5-i] = byte(v) // BlueZ erwartet die Adresse in umgekehrter Reihenfolge
 	}
@@ -239,7 +239,7 @@ func (p *rfcommPrinter) connect() error {
 	}
 	fd, err := unix.Socket(unix.AF_BLUETOOTH, unix.SOCK_STREAM|unix.SOCK_CLOEXEC, unix.BTPROTO_RFCOMM)
 	if err != nil {
-		return fmt.Errorf("Bluetooth-Socket: %w (läuft das Add-on mit host_network?)", err)
+		return fmt.Errorf("Bluetooth socket: %w (is the app running with host_network?)", err)
 	}
 	if err := connectTimeout(fd, &unix.SockaddrRFCOMM{Addr: addr, Channel: uint8(p.channel)}, 10*time.Second); err != nil {
 		unix.Close(fd)
@@ -249,7 +249,7 @@ func (p *rfcommPrinter) connect() error {
 			p.heal(err)
 			return err
 		}
-		return fmt.Errorf("Verbindung zu %s Kanal %d: %w", p.mac, ch, err)
+		return fmt.Errorf("connecting to %s channel %d: %w", p.mac, ch, err)
 	}
 	// ab hier blockierend mit Zeitlimits
 	tv := unix.Timeval{Sec: 30}
@@ -257,7 +257,7 @@ func (p *rfcommPrinter) connect() error {
 	p.fd = fd
 	p.conns++
 	if p.debug || p.keep {
-		log.Printf("Bluetooth: verbunden mit %s (Verbindung Nr. %d seit Start)", p.mac, p.conns)
+		log.Printf("Bluetooth: connected to %s (connection no. %d since start)", p.mac, p.conns)
 	}
 	if p.needFlush > 0 {
 		p.flush()
@@ -268,13 +268,13 @@ func (p *rfcommPrinter) connect() error {
 // flush: Ein abgebrochenes BITMAP lässt den Drucker auf die restlichen Bytes warten,
 // er reagiert dann auf nichts mehr. Füllbytes plus CLS beenden das, ohne zu drucken.
 func (p *rfcommPrinter) flush() {
-	log.Printf("Bluetooth: spüle %d Bytes eines abgebrochenen Auftrags", p.needFlush)
+	log.Printf("Bluetooth: flushing %d bytes of an aborted job", p.needFlush)
 	fill := make([]byte, p.needFlush)
 	for i := range fill {
 		fill[i] = 0xff
 	}
 	if err := p.writeAll(append(fill, cmdClear...)); err != nil {
-		log.Printf("Bluetooth: Freispülen fehlgeschlagen: %v", err)
+		log.Printf("Bluetooth: flush failed: %v", err)
 		return
 	}
 	p.needFlush = 0
@@ -291,16 +291,16 @@ func (p *rfcommPrinter) heal(cause error) {
 	p.lastHeal = time.Now()
 	st, err := bluezDevice(p.mac)
 	if err != nil {
-		log.Printf("Bluetooth: BlueZ nicht abfragbar: %v", err)
+		log.Printf("Bluetooth: cannot query BlueZ: %v", err)
 		return
 	}
-	log.Printf("Bluetooth: BlueZ kennt den Drucker: %v, verbunden: %v, gekoppelt: %v", st.Known, st.Connected, st.Paired)
+	log.Printf("Bluetooth: BlueZ knows the printer: %v, connected: %v, paired: %v", st.Known, st.Connected, st.Paired)
 	if st.Connected {
 		if err := bluezDisconnect(st.Path); err != nil {
-			log.Printf("Bluetooth: Trennen fehlgeschlagen: %v", err)
+			log.Printf("Bluetooth: disconnect failed: %v", err)
 			return
 		}
-		log.Printf("Bluetooth: hängende Verbindung getrennt – nächster Versuch verbindet neu")
+		log.Printf("Bluetooth: dropped a stuck connection, will reconnect next time")
 	}
 }
 
@@ -318,7 +318,7 @@ func (p *rfcommPrinter) disconnect() {
 		unix.Close(p.fd)
 		p.fd = -1
 		if p.debug {
-			log.Printf("Bluetooth: getrennt")
+			log.Printf("Bluetooth: disconnected")
 		}
 	}
 }
@@ -431,11 +431,11 @@ func (p *rfcommPrinter) Print(job []byte) error {
 			if end := bitmapPayloadEnd(job); n < end {
 				p.needFlush = end - n
 			}
-			return fmt.Errorf("Senden abgebrochen nach %d von %d Bytes: %w", n, len(job), err)
+			return fmt.Errorf("sending stopped after %d of %d bytes: %w", n, len(job), err)
 		}
 		resp, err := p.readUntil(endReceive, 60*time.Second)
 		if p.debug {
-			log.Printf("Bluetooth: %d Bytes in %.1fs gesendet, Antwort %q", len(job), time.Since(start).Seconds(), resp)
+			log.Printf("Bluetooth: sent %d bytes in %.1fs, reply %q", len(job), time.Since(start).Seconds(), resp)
 		}
 		if err != nil {
 			return err
@@ -461,7 +461,7 @@ func (p *rfcommPrinter) Status() (byte, error) {
 		}
 		resp, err := p.readUntil(nil, 3*time.Second)
 		if err != nil {
-			return fmt.Errorf("keine Statusantwort: %w", err)
+			return fmt.Errorf("no status reply: %w", err)
 		}
 		st = resp[len(resp)-1]
 		if p.debug {
@@ -496,7 +496,7 @@ func (s *simPrinter) Name() string          { return "Simulator (" + s.dir + ")"
 func (s *simPrinter) Close()                {}
 func (s *simPrinter) Status() (byte, error) { return 0, nil }
 func (s *simPrinter) Send(cmd []byte) error {
-	log.Printf("Simulator: Befehl %q", bytes.TrimSpace(cmd))
+	log.Printf("Simulator: command %q", bytes.TrimSpace(cmd))
 	return nil
 }
 
@@ -523,7 +523,7 @@ func (s *simPrinter) Print(job []byte) error {
 		return err
 	}
 	defer f.Close()
-	log.Printf("Simulator: Etikett %d×%d (%d Bytes) → %s", m.W, m.H, len(job), path)
+	log.Printf("Simulator: label %d×%d (%d bytes) → %s", m.W, m.H, len(job), path)
 	return png.Encode(f, m.Image())
 }
 
@@ -536,7 +536,7 @@ func decodeJobBitmap(job []byte) (*Mono, error) {
 			n := func(i int) int { v, _ := strconv.Atoi(string(job[l0[2*i]:l0[2*i+1]])); return v }
 			wb, h := n(3), n(4)
 			if l0[1]+wb*h > len(job) {
-				return nil, errors.New("BITMAP unvollständig")
+				return nil, errors.New("BITMAP incomplete")
 			}
 			m := &Mono{W: wb * 8, H: h, Stride: wb, Bits: make([]byte, wb*h)}
 			for i, b := range job[l0[1] : l0[1]+wb*h] {
@@ -544,12 +544,12 @@ func decodeJobBitmap(job []byte) (*Mono, error) {
 			}
 			return m, nil
 		}
-		return nil, errors.New("kein BITMAP im Auftrag")
+		return nil, errors.New("no BITMAP in the job")
 	}
 	num := func(i int) int { n, _ := strconv.Atoi(string(job[loc[2*i]:loc[2*i+1]])); return n }
 	wb, h, l := num(3), num(4), num(5)
 	if loc[1]+l > len(job) {
-		return nil, errors.New("BITMAP unvollständig")
+		return nil, errors.New("BITMAP incomplete")
 	}
 	zr, err := zlib.NewReader(bytes.NewReader(job[loc[1] : loc[1]+l]))
 	if err != nil {

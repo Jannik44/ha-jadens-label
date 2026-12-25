@@ -22,7 +22,8 @@ func isJadensName(n string) bool {
 	if strings.HasSuffix(u, "_BLE") || strings.HasSuffix(u, "-BLE") {
 		return false
 	}
-	return strings.HasPrefix(u, "JD-") || strings.HasPrefix(u, "JD_") || strings.Contains(u, "JADENS")
+	return strings.HasPrefix(u, "JD-") || strings.HasPrefix(u, "JD_") || strings.Contains(u, "JADENS") ||
+		strings.Contains(u, "KNAON") || strings.HasPrefix(u, "Y41")
 }
 
 // isPrinterClass: Bluetooth-Geräteklasse „Imaging / Printer“ (Hauptklasse 6, Bit 7).
@@ -83,12 +84,12 @@ func discoverPrinter() (foundPrinter, error) {
 		return found[0], nil
 	}
 	if len(adapters) == 0 {
-		return foundPrinter{}, errors.New("kein Bluetooth-Adapter gefunden")
+		return foundPrinter{}, errors.New("no Bluetooth adapter found")
 	}
 	ad := conn.Object("org.bluez", adapters[0])
 	ad.Call("org.bluez.Adapter1.SetDiscoveryFilter", 0, map[string]dbus.Variant{"Transport": dbus.MakeVariant("bredr")})
 	if call := ad.Call("org.bluez.Adapter1.StartDiscovery", 0); call.Err != nil {
-		log.Printf("Bluetooth-Suche: %v", call.Err)
+		log.Printf("Bluetooth search: %v", call.Err)
 	}
 	time.Sleep(15 * time.Second)
 	ad.Call("org.bluez.Adapter1.StopDiscovery", 0)
@@ -97,7 +98,7 @@ func discoverPrinter() (foundPrinter, error) {
 		return foundPrinter{}, err
 	}
 	if len(found) == 0 {
-		return foundPrinter{}, errors.New("kein JADENS-Drucker gefunden (eingeschaltet und in Reichweite? Sonst MAC in den Optionen eintragen)")
+		return foundPrinter{}, errors.New("no printer found (is it on and in range? otherwise enter its MAC address in the settings)")
 	}
 	return found[0], nil
 }
@@ -125,14 +126,14 @@ func (a *autoTransport) get() (*rfcommPrinter, error) {
 		return nil, a.lastErr
 	}
 	a.lastTry = time.Now()
-	log.Printf("Suche JADENS-Drucker über BlueZ …")
+	log.Printf("Searching for a printer over Bluetooth …")
 	f, err := discoverPrinter()
 	if err != nil {
 		a.lastErr = err
-		log.Printf("Druckersuche: %v", err)
+		log.Printf("Printer search: %v", err)
 		return nil, err
 	}
-	log.Printf("Gefunden: %s (%s)", f.Name, f.MAC)
+	log.Printf("Found: %s (%s)", f.Name, f.MAC)
 	a.inner = newRFCOMM(f.MAC, a.channel, a.debug, a.keep)
 	if a.onFound != nil {
 		go a.onFound(f)
@@ -144,7 +145,7 @@ func (a *autoTransport) Name() string {
 	if a.inner != nil {
 		return a.inner.Name()
 	}
-	return "Bluetooth (automatische Suche)"
+	return "Bluetooth (automatic search)"
 }
 
 func (a *autoTransport) Print(job []byte) error {

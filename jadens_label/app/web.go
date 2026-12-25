@@ -30,6 +30,9 @@ type Server struct {
 	settings func() Settings
 	buttons  func(key string) error
 	info     func() map[string]any
+	set      func(key, value string)
+	kept     *keptReceiver
+	logo     *logoStore
 }
 
 func (s *Server) routes() http.Handler {
@@ -49,13 +52,25 @@ func (s *Server) routes() http.Handler {
 		}
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("POST /api/size/{id}", func(w http.ResponseWriter, r *http.Request) {
+		id := r.PathValue("id")
+		if !validSize(id) || s.set == nil {
+			httpError(w, http.StatusBadRequest, fmt.Errorf("unknown label size %q", id))
+			return
+		}
+		s.set("size", id)
+		writeJSON(w, map[string]any{"ok": true})
+	})
+	mux.HandleFunc("POST /api/kept", s.handleKept)
+	mux.HandleFunc("POST /api/logo", s.handleLogo)
+	mux.HandleFunc("DELETE /api/logo", s.handleLogo)
 	return logRequests(mux)
 }
 
 func logRequests(h http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if r.Method != http.MethodGet {
-			log.Printf("HTTP %s %s von %s", r.Method, r.URL.Path, r.RemoteAddr)
+			log.Printf("HTTP %s %s from %s", r.Method, r.URL.Path, r.RemoteAddr)
 		}
 		h.ServeHTTP(w, r)
 	})
@@ -87,6 +102,8 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"settings": st,
 		"profiles": profs,
 		"rasters":  rasters,
+		"sizes":    labelSizes,
+		"logo":     s.logo.get() != nil,
 		"info":     s.info(),
 	})
 }
@@ -181,16 +198,16 @@ func parseRequest(r *http.Request, defProfile string) (*renderRequest, error) {
 // fetch lädt eine Datei per URL (z. B. ein PDF-Label aus einer Automation).
 func (rr *renderRequest) fetch(u string) error {
 	if !strings.HasPrefix(u, "http://") && !strings.HasPrefix(u, "https://") {
-		return errors.New("URL muss mit http:// oder https:// beginnen")
+		return errors.New("URL must start with http:// or https://")
 	}
 	c := &http.Client{Timeout: 30 * time.Second}
 	resp, err := c.Get(u)
 	if err != nil {
-		return fmt.Errorf("Laden: %w", err)
+		return fmt.Errorf("download: %w", err)
 	}
 	defer resp.Body.Close()
 	if resp.StatusCode != 200 {
-		return fmt.Errorf("Laden: HTTP %d", resp.StatusCode)
+		return fmt.Errorf("download: HTTP %d", resp.StatusCode)
 	}
 	if rr.data, err = io.ReadAll(io.LimitReader(resp.Body, maxUpload)); err != nil {
 		return err
@@ -218,13 +235,13 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 		return
 	}
 	if !validProfile(rr.profile) {
-		httpError(w, http.StatusBadRequest, fmt.Errorf("unbekanntes Profil %q (%s)", rr.profile, strings.Join(profiles, ", ")))
+		httpError(w, http.StatusBadRequest, fmt.Errorf("unknown profile %q (%s)", rr.profile, strings.Join(profiles, ", ")))
 		return
 	}
 	lay := s.layout()
 	if rr.raster != "" {
 		if !validRaster(rr.raster) {
-			httpError(w, http.StatusBadRequest, fmt.Errorf("unbekannter Rastermodus %q (%s)", rr.raster, strings.Join(rasterModes, ", ")))
+			httpError(w, http.StatusBadRequest, fmt.Errorf("unknown raster mode %q (%s)", rr.raster, strings.Join(rasterModes, ", ")))
 			return
 		}
 		lay.Raster = rr.raster
@@ -242,7 +259,7 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 			rr.name = firstLine(rr.text)
 		}
 	default:
-		err = errors.New("nichts zu drucken: Datei, URL oder Text angeben")
+		err = errors.New("nothing to print: provide a file, URL or text")
 	}
 	if err != nil {
 		httpError(w, http.StatusUnprocessableEntity, err)
@@ -252,7 +269,7 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 	for i, p := range pages {
 		for _, n := range p.Notes {
 			if len(pages) > 1 {
-				n = fmt.Sprintf("Seite %d: %s", i+1, n)
+				n = fmt.Sprintf("Page %d: %s", i+1, n)
 			}
 			notes = append(notes, n)
 		}
@@ -270,7 +287,7 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 		writeJSON(w, map[string]any{"pages": len(pages), "images": imgs, "notes": notes})
 		return
 	}
-	j := &Job{Name: nonEmpty(rr.name, "Etikett"), Source: sourceOf(r), Copies: rr.copies, Notes: notes}
+	j := &Job{Name: nonEmpty(rr.name, "Label"), Source: sourceOf(r), Copies: rr.copies, Notes: notes}
 	for _, p := range pages {
 		j.pages = append(j.pages, p.Mono)
 	}
@@ -280,7 +297,7 @@ func (s *Server) handleRender(w http.ResponseWriter, r *http.Request, doPrint bo
 
 func sourceOf(r *http.Request) string {
 	if r.Header.Get("X-Ingress-Path") != "" {
-		return "Oberfläche"
+		return "Web page"
 	}
 	return "REST " + strings.Split(r.RemoteAddr, ":")[0]
 }

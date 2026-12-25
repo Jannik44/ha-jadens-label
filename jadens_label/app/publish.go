@@ -33,18 +33,18 @@ type sensorDef struct {
 // Schlüssel bleiben fest (Entitäts-IDs), nur die Anzeigenamen dürfen sich ändern.
 var sensors = []sensorDef{
 	{Key: "status", Name: "Status", DeviceClass: "enum", Icon: "mdi:printer-pos", Options: statusOptions},
-	{Key: "queue", Name: "Warteschlange", Unit: "Aufträge", StateClass: "measurement", Icon: "mdi:tray-full"},
-	{Key: "labels_printed", Name: "Gedruckte Etiketten", Unit: "Etiketten", StateClass: "total_increasing", Icon: "mdi:counter"},
-	{Key: "last_job", Name: "Letzter Auftrag", Icon: "mdi:file-document-outline", Category: "diagnostic"},
-	{Key: "connections", Name: "Bluetooth-Verbindungen", Unit: "Verbindungen", StateClass: "total_increasing", Icon: "mdi:bluetooth-connect", Category: "diagnostic"},
+	{Key: "queue", Name: "Queue", Unit: "jobs", StateClass: "measurement", Icon: "mdi:tray-full"},
+	{Key: "labels_printed", Name: "Printed labels", Unit: "Labels", StateClass: "total_increasing", Icon: "mdi:counter"},
+	{Key: "last_job", Name: "Last job", Icon: "mdi:file-document-outline", Category: "diagnostic"},
+	{Key: "connections", Name: "Bluetooth connections", Unit: "connections", StateClass: "total_increasing", Icon: "mdi:bluetooth-connect", Category: "diagnostic"},
 }
 
 type buttonDef struct{ Key, Name, Icon string }
 
 var buttons = []buttonDef{
-	{"test_label", "Testetikett drucken", "mdi:label-outline"},
-	{"feed", "Vorschub", "mdi:arrow-down-bold-box-outline"},
-	{"calibrate", "Etikettenabstand kalibrieren", "mdi:ruler"},
+	{"test_label", "Print test label", "mdi:label-outline"},
+	{"feed", "Feed", "mdi:arrow-down-bold-box-outline"},
+	{"calibrate", "Calibrate label gap", "mdi:ruler"},
 }
 
 type numberDef struct {
@@ -53,8 +53,8 @@ type numberDef struct {
 }
 
 var numbers = []numberDef{
-	{"density", "Druckdichte", "mdi:contrast-box", 0, 15},
-	{"speed", "Druckgeschwindigkeit", "mdi:speedometer", 1, 6},
+	{"density", "Print density", "mdi:contrast-box", 0, 15},
+	{"speed", "Print speed", "mdi:speedometer", 1, 6},
 }
 
 // Commands verbindet Home Assistant mit dem Add-on.
@@ -89,7 +89,7 @@ func onOff(b bool) string {
 	if b {
 		return "an"
 	}
-	return "aus"
+	return "off"
 }
 
 // Publisher stellt den Zustand in Home Assistant bereit.
@@ -121,7 +121,7 @@ var supervisorURL = func() string {
 func supervisorGet(path string, out any) error {
 	token := os.Getenv("SUPERVISOR_TOKEN")
 	if token == "" {
-		return errors.New("SUPERVISOR_TOKEN nicht gesetzt")
+		return errors.New("SUPERVISOR_TOKEN not set")
 	}
 	req, _ := http.NewRequest("GET", supervisorURL+path, nil)
 	req.Header.Set("Authorization", "Bearer "+token)
@@ -158,7 +158,7 @@ func mqttConfig(o Options) (mqttCfg, error) {
 		return mqttCfg{}, err
 	}
 	if resp.Data.Host == "" {
-		return mqttCfg{}, errors.New("MQTT-Dienst liefert keinen Host")
+		return mqttCfg{}, errors.New("MQTT service returned no host")
 	}
 	return resp.Data, nil
 }
@@ -190,7 +190,7 @@ func newMQTTPublisher(cfg mqttCfg, dev Device, cmds Commands) (*mqttPublisher, e
 		SetConnectRetryInterval(10*time.Second).
 		SetWill(statusTopic, "offline", 1, true)
 	opts.OnConnect = func(c mqtt.Client) {
-		log.Printf("MQTT verbunden (%s)", broker)
+		log.Printf("MQTT connected (%s)", broker)
 		c.Publish(statusTopic, 1, true, "online")
 		p.announce()
 		c.Subscribe(haStatusTopic, 1, func(_ mqtt.Client, m mqtt.Message) {
@@ -226,12 +226,12 @@ func newMQTTPublisher(cfg mqttCfg, dev Device, cmds Commands) (*mqttPublisher, e
 		}))
 	}
 	opts.OnConnectionLost = func(_ mqtt.Client, err error) {
-		log.Printf("MQTT Verbindung verloren: %v", err)
+		log.Printf("MQTT connection lost: %v", err)
 	}
 	p.client = mqtt.NewClient(opts)
 	t := p.client.Connect()
 	if !t.WaitTimeout(15 * time.Second) {
-		log.Printf("MQTT noch nicht verbunden, versuche es im Hintergrund weiter")
+		log.Printf("MQTT not connected yet, retrying in the background")
 	} else if t.Error() != nil {
 		return nil, t.Error()
 	}
@@ -245,8 +245,8 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 	device := map[string]any{
 		"identifiers":  []string{entityPrefix + "_" + d.ID},
 		"name":         d.Name,
-		"manufacturer": "JADENS",
-		"model":        "4×6-Thermodrucker (TSPL, Bluetooth)",
+		"manufacturer": "Generic",
+		"model":        "BT Label Printer (TSPL, Bluetooth)",
 	}
 	if d.MAC != "" {
 		device["connections"] = [][]string{{"bluetooth", strings.ToLower(d.MAC)}}
@@ -283,10 +283,10 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 		}
 		out[topic("sensor", s.Key)] = cfg
 	}
-	conn := base("connected", "Bluetooth-Verbindung", id("binary_sensor", "connected"))
+	conn := base("connected", "Bluetooth connection", id("binary_sensor", "connected"))
 	conn["state_topic"] = stateTopic(d)
 	conn["value_template"] = "{{ value_json.connected }}"
-	conn["payload_on"], conn["payload_off"] = "an", "aus"
+	conn["payload_on"], conn["payload_off"] = "an", "off"
 	conn["device_class"] = "connectivity"
 	conn["entity_category"] = "diagnostic"
 	out[topic("binary_sensor", "connected")] = conn
@@ -307,7 +307,7 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 		cfg["entity_category"] = "config"
 		out[topic("number", n.Key)] = cfg
 	}
-	sel := base("profile", "Standard-Profil", id("select", "profile"))
+	sel := base("profile", "Default profile", id("select", "profile"))
 	sel["state_topic"] = stateTopic(d)
 	sel["value_template"] = "{{ value_json.profile }}"
 	sel["command_topic"] = cmdTopic(d, "set/profile")
@@ -319,7 +319,7 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 	sel["icon"] = "mdi:crop"
 	sel["entity_category"] = "config"
 	out[topic("select", "profile")] = sel
-	rs := base("raster", "Rastermodus", id("select", "raster"))
+	rs := base("raster", "Raster mode", id("select", "raster"))
 	rs["state_topic"] = stateTopic(d)
 	rs["value_template"] = "{{ value_json.raster }}"
 	rs["command_topic"] = cmdTopic(d, "set/raster")
@@ -331,7 +331,7 @@ func discoveryConfigs(d Device) map[string]map[string]any {
 	rs["icon"] = "mdi:checkerboard"
 	rs["entity_category"] = "config"
 	out[topic("select", "raster")] = rs
-	nt := base("print", "Etikett drucken", id("notify", "print"))
+	nt := base("print", "Print label", id("notify", "print"))
 	nt["command_topic"] = cmdTopic(d, "notify")
 	nt["icon"] = "mdi:label-variant-outline"
 	out[topic("notify", "print")] = nt
@@ -365,12 +365,12 @@ type restPublisher struct{ token string }
 func newRESTPublisher() (*restPublisher, error) {
 	token := os.Getenv("SUPERVISOR_TOKEN")
 	if token == "" {
-		return nil, errors.New("SUPERVISOR_TOKEN nicht gesetzt")
+		return nil, errors.New("SUPERVISOR_TOKEN not set")
 	}
 	return &restPublisher{token: token}, nil
 }
 
-func (p *restPublisher) Name() string { return "Home Assistant REST-API (nur Sensoren)" }
+func (p *restPublisher) Name() string { return "Home Assistant REST API (sensors only)" }
 
 func (p *restPublisher) post(entity string, body any) error {
 	b, _ := json.Marshal(body)
@@ -414,9 +414,9 @@ func newPublisher(o Options, dev Device, cmds Commands) (Publisher, error) {
 		if err == nil {
 			return p, nil
 		}
-		log.Printf("MQTT nicht nutzbar: %v – nutze REST-API", err)
+		log.Printf("MQTT not usable: %v, using REST API", err)
 	} else {
-		log.Printf("Kein MQTT (%v) – nutze REST-API", err)
+		log.Printf("No MQTT (%v), using REST API", err)
 	}
 	return newRESTPublisher()
 }

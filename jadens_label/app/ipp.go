@@ -201,7 +201,7 @@ func decodeIPP(r io.Reader) (*ippMsg, error) {
 			continue
 		}
 		if cur == nil {
-			return nil, errors.New("IPP: Attribut außerhalb einer Gruppe")
+			return nil, errors.New("IPP: attribute outside a group")
 		}
 		name, val, err := readValue(r, t)
 		if err != nil {
@@ -288,7 +288,7 @@ func readCollection(r io.Reader) ([]ippAttr, error) {
 			out = append(out, ippAttr{Name: v.V.(string)})
 		default:
 			if len(out) == 0 {
-				return nil, errors.New("IPP: Collection-Wert ohne Namen")
+				return nil, errors.New("IPP: collection value without a name")
 			}
 			if tag[0] == tagBegCollection {
 				sub, err := readCollection(r)

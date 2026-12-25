@@ -16,10 +16,10 @@ import (
 func serveRaw9100(addr string, q *Queue, layout func() Layout, profile func() string) {
 	ln, err := net.Listen("tcp", addr)
 	if err != nil {
-		log.Printf("Port 9100 nicht verfügbar: %v", err)
+		log.Printf("Port 9100 not available: %v", err)
 		return
 	}
-	log.Printf("Rohdruck auf %s bereit", addr)
+	log.Printf("Raw printing ready on %s", addr)
 	for {
 		c, err := ln.Accept()
 		if err != nil {

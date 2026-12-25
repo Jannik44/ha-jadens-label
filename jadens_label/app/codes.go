@@ -75,13 +75,13 @@ func qrDimension(bm *gozxing.BitMatrix) (int, rect, error) {
 func squareBox(r *common.DetectorResult, inset float64) (int, rect, error) {
 	n := r.GetBits().GetWidth()
 	if r.GetBits().GetHeight() != n {
-		return 0, rect{}, fmt.Errorf("rechteckiger Code (%d×%d) wird nicht neu gezeichnet", n, r.GetBits().GetHeight())
+		return 0, rect{}, fmt.Errorf("rectangular code (%d×%d) is not redrawn", n, r.GetBits().GetHeight())
 	}
 	x0, y0, x1, y1 := pointsBox(r.GetPoints())
 	span := float64(n) - 2*inset
 	px, py := (x1-x0)/span, (y1-y0)/span
 	if px <= 0 || py <= 0 || math.Abs(px/py-1) > 0.1 {
-		return 0, rect{}, fmt.Errorf("Code ist schräg oder verzerrt")
+		return 0, rect{}, fmt.Errorf("code is tilted or distorted")
 	}
 	return n, rect{x0 - inset*px, y0 - inset*py, float64(n) * px, float64(n) * py}, nil
 }
@@ -224,13 +224,13 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, scale float6
 		}
 		n, box, err := kind.dimension(bm)
 		if err != nil {
-			return fmt.Sprintf("%s erkannt, aber nicht neu gezeichnet: %v", kind.name, err), false
+			return fmt.Sprintf("%s detected but not redrawn: %v", kind.name, err), false
 		}
 		box = refineBox(crop, box, n)
 		pitch := box.W / float64(n) // Pixel der Vorlage pro Modul
 		dots := pitch / k           // Druckpunkte pro Modul im Etikett
 		if dots < 1.6 {
-			return fmt.Sprintf("%s %d×%d: Module zu klein (%.1f Punkte)", kind.name, n, n, dots), false
+			return fmt.Sprintf("%s %d×%d: modules too small (%.1f dots)", kind.name, n, n, dots), false
 		}
 		// alte Lage im Etikett
 		ocx := (float64(ox) + box.X + box.W/2) / k
@@ -253,7 +253,7 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, scale float6
 			}
 		}
 		if mod == 0 {
-			return fmt.Sprintf("%s %d×%d: kein Platz zum Neuzeichnen, Original gedruckt", kind.name, n, n), false
+			return fmt.Sprintf("%s %d×%d: no room to redraw, printed the original", kind.name, n, n), false
 		}
 		// Module in der hochaufgelösten Vorlage abtasten (Mitte jedes Moduls, 3×3-Mehrheit)
 		grid := make([]bool, n*n)
@@ -312,21 +312,21 @@ func regenerateOne(m *Mono, hi *image.Gray, k float64, c candidate, scale float6
 				ok = false
 			} else if r3, _, err := decodeGray(resizeNearest(sub, 2), kind.reader); err != nil || r3.GetText() != text {
 				ok = false
-				log.Printf("%s %d×%d: im Etikett mit Umgebung nicht lesbar – Original bleibt", kind.name, n, n)
+				log.Printf("%s %d×%d: not readable on the finished label, keeping the original", kind.name, n, n)
 			}
 		}
 		if debug {
-			log.Printf("%s %d×%d: Vorlage %.0f,%.0f %.0f×%.0f px (k=%.1f), %.2f → %d Punkte/Modul, Ziel %d,%d", kind.name, n, n, box.X, box.Y, box.W, box.H, k, dots, mod, x0, y0)
+			log.Printf("%s %d×%d: source %.0f,%.0f %.0f×%.0f px (k=%.1f), %.2f → %d dots/module, target %d,%d", kind.name, n, n, box.X, box.Y, box.W, box.H, k, dots, mod, x0, y0)
 		}
 		if !ok {
 			copy(m.Bits, backup.Bits)
-			log.Printf("%s %d×%d: Gegenprobe fehlgeschlagen – Original bleibt", kind.name, n, n)
-			return fmt.Sprintf("%s %d×%d: Gegenprobe fehlgeschlagen, Original gedruckt", kind.name, n, n), false
+			log.Printf("%s %d×%d: check failed, keeping the original", kind.name, n, n)
+			return fmt.Sprintf("%s %d×%d: check failed, printed the original", kind.name, n, n), false
 		}
 		if debug {
-			log.Printf("%s %d×%d neu gezeichnet: %.2f → %d Punkte/Modul, Inhalt %q", kind.name, n, n, dots, mod, text)
+			log.Printf("%s %d×%d redrawn: %.2f → %d dots/module, content %q", kind.name, n, n, dots, mod, text)
 		}
-		return fmt.Sprintf("%s %d×%d neu gezeichnet (%.1f → %d Punkte/Modul)", kind.name, n, n, dots, mod), true
+		return fmt.Sprintf("%s %d×%d redrawn (%.1f → %d dots/module)", kind.name, n, n, dots, mod), true
 	}
 	return "", false
 }

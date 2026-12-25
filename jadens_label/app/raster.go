@@ -29,7 +29,7 @@ func decodePWG(data []byte) ([]rasterPage, error) {
 	r := bufio.NewReader(bytes.NewReader(data))
 	var sync [4]byte
 	if _, err := io.ReadFull(r, sync[:]); err != nil || string(sync[:]) != "RaS2" {
-		return nil, errors.New("PWG: kein RaS2")
+		return nil, errors.New("PWG: not RaS2")
 	}
 	var pages []rasterPage
 	hdr := make([]byte, 1796)
@@ -38,17 +38,17 @@ func decodePWG(data []byte) ([]rasterPage, error) {
 			if err == io.EOF && len(pages) > 0 {
 				return pages, nil
 			}
-			return pages, fmt.Errorf("PWG-Seitenkopf: %w", err)
+			return pages, fmt.Errorf("PWG page header: %w", err)
 		}
 		u := func(off int) int { return int(binary.BigEndian.Uint32(hdr[off:])) }
 		dpi := u(276)
 		w, h := u(372), u(376)
 		bpc, bpp, bpl, cs := u(384), u(388), u(392), u(400)
 		if w <= 0 || h <= 0 || w*h > maxRasterPixels || bpl <= 0 {
-			return nil, fmt.Errorf("PWG: unsinnige Seite %d×%d", w, h)
+			return nil, fmt.Errorf("PWG: impossible page %d×%d", w, h)
 		}
 		if !(bpp == 1 || bpp == 8 || bpp == 24) || (bpp == 1 && bpc != 1) {
-			return nil, fmt.Errorf("PWG: %d Bit pro Pixel nicht unterstützt", bpp)
+			return nil, fmt.Errorf("PWG: %d bits per pixel not supported", bpp)
 		}
 		unit := max(bpp/8, 1)
 		// Weiß: bei „black“ (3) und 1 Bit ist 0 weiß, bei sGray/sRGB ist 0xff weiß
@@ -58,7 +58,7 @@ func decodePWG(data []byte) ([]rasterPage, error) {
 		}
 		raw, err := unpackLines(r, bpl, h, unit, white, false)
 		if err != nil {
-			return nil, fmt.Errorf("PWG-Seite %d: %w", len(pages)+1, err)
+			return nil, fmt.Errorf("PWG page %d: %w", len(pages)+1, err)
 		}
 		pages = append(pages, rasterPage{toGrayRaster(raw, w, h, bpl, bpp, cs == 3 || bpp == 1), dpi})
 		if _, err := r.Peek(1); err == io.EOF {
@@ -73,7 +73,7 @@ func decodeURF(data []byte) ([]rasterPage, error) {
 	r := bufio.NewReader(bytes.NewReader(data))
 	head := make([]byte, 12)
 	if _, err := io.ReadFull(r, head); err != nil || string(head[:8]) != "UNIRAST\x00" {
-		return nil, errors.New("URF: kein UNIRAST")
+		return nil, errors.New("URF: not UNIRAST")
 	}
 	n := int(binary.BigEndian.Uint32(head[8:]))
 	if n <= 0 || n > maxPages {
@@ -86,22 +86,22 @@ func decodeURF(data []byte) ([]rasterPage, error) {
 			if len(pages) > 0 {
 				return pages, nil
 			}
-			return nil, fmt.Errorf("URF-Seitenkopf: %w", err)
+			return nil, fmt.Errorf("URF page header: %w", err)
 		}
 		bpp := int(ph[0])
 		w := int(binary.BigEndian.Uint32(ph[12:]))
 		h := int(binary.BigEndian.Uint32(ph[16:]))
 		dpi := int(binary.BigEndian.Uint32(ph[20:]))
 		if w <= 0 || h <= 0 || w*h > maxRasterPixels {
-			return nil, fmt.Errorf("URF: unsinnige Seite %d×%d", w, h)
+			return nil, fmt.Errorf("URF: impossible page %d×%d", w, h)
 		}
 		if bpp != 8 && bpp != 24 && bpp != 32 {
-			return nil, fmt.Errorf("URF: %d Bit pro Pixel nicht unterstützt", bpp)
+			return nil, fmt.Errorf("URF: %d bits per pixel not supported", bpp)
 		}
 		unit := bpp / 8
 		raw, err := unpackLines(r, w*unit, h, unit, 0xff, true)
 		if err != nil {
-			return nil, fmt.Errorf("URF-Seite %d: %w", len(pages)+1, err)
+			return nil, fmt.Errorf("URF page %d: %w", len(pages)+1, err)
 		}
 		pages = append(pages, rasterPage{toGrayRaster(raw, w, h, w*unit, bpp, false), dpi})
 	}

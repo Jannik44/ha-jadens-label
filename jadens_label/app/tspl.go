@@ -85,15 +85,15 @@ var (
 
 // Status des Druckers (Antwort auf ESC !?).
 const (
-	stReady       = "bereit"
-	stPrinting    = "druckt"
-	stHeadOpen    = "Klappe offen"
-	stPaperJam    = "Papierstau"
-	stPaperOut    = "Papier leer"
-	stPaused      = "Pause"
-	stError       = "Fehler"
-	stUnreachable = "nicht erreichbar"
-	stUnknown     = "unbekannt"
+	stReady       = "ready"
+	stPrinting    = "printing"
+	stHeadOpen    = "cover open"
+	stPaperJam    = "paper jam"
+	stPaperOut    = "out of paper"
+	stPaused      = "paused"
+	stError       = "Error"
+	stUnreachable = "unreachable"
+	stUnknown     = "unknown"
 )
 
 var statusOptions = []string{stReady, stPrinting, stHeadOpen, stPaperJam, stPaperOut, stPaused, stError, stUnreachable, stUnknown}

@@ -293,8 +293,8 @@ func TestDialogEnlargesShrunkLabel(t *testing.T) {
 		t.Fatal(err)
 	}
 	notes := strings.Join(pages[0].Notes, ", ")
-	if !strings.Contains(notes, "ausgeschnitten") || !strings.Contains(notes, "gedreht") {
-		t.Errorf("verkleinertes Label nicht ausgeschnitten/gedreht: %s", notes)
+	if !strings.Contains(notes, "cropped") || !strings.Contains(notes, "rotated") {
+		t.Errorf("verkleinertes Label nicht cropped/gedreht: %s", notes)
 	}
 	// Gefüllte 4×6-Seite bleibt ganz
 	full := whiteGray(1200, 1800)
@@ -304,7 +304,7 @@ func TestDialogEnlargesShrunkLabel(t *testing.T) {
 		}
 	}
 	pages, _ = RenderDocument(encodePWG(full, dpi), profDialog, testLayout)
-	if strings.Contains(strings.Join(pages[0].Notes, ","), "ausgeschnitten") {
+	if strings.Contains(strings.Join(pages[0].Notes, ","), "cropped") {
 		t.Error("volle Seite wurde zugeschnitten")
 	}
 	_ = time.Second
@@ -324,7 +324,7 @@ func TestIPPRequestLog(t *testing.T) {
 	s.logRequest(r, "Print-Job", false, "Status 0x040A")
 	s.logRequest(r, "Print-Job", false, "Status 0x040A")
 	out := buf.String()
-	if strings.Count(out, "Get-Printer-Attributes") != 1 || strings.Count(out, "FEHLER") != 2 || !strings.Contains(out, "10.8.0.2") || !strings.Contains(out, "Android") {
+	if strings.Count(out, "Get-Printer-Attributes") != 1 || strings.Count(out, "ERROR") != 2 || !strings.Contains(out, "10.8.0.2") || !strings.Contains(out, "Android") {
 		t.Errorf("Log:\n%s", out)
 	}
 }

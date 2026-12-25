@@ -17,6 +17,7 @@ type Settings struct {
 	Speed   int    `json:"speed"`
 	Profile string `json:"profile"`
 	Raster  string `json:"raster"`
+	Size    string `json:"size"`
 }
 
 // persisted wird in /data/state.json gespeichert. Opt* merkt sich die Optionswerte,
@@ -51,6 +52,9 @@ func openStore(path string, fromOptions Settings) *store {
 	}
 	if s.st.Opt.Raster != fromOptions.Raster || cur.Raster == "" {
 		cur.Raster = fromOptions.Raster
+	}
+	if s.st.Opt.Size != fromOptions.Size || !validSize(cur.Size) {
+		cur.Size = fromOptions.Size
 	}
 	s.st.Settings, s.st.Opt = cur, fromOptions
 	s.save()
@@ -106,11 +110,11 @@ type Job struct {
 }
 
 const (
-	jsWaiting  = "wartet"
-	jsPrinting = "druckt"
-	jsDone     = "fertig"
-	jsFailed   = "Fehler"
-	jsCanceled = "abgebrochen"
+	jsWaiting  = "waiting"
+	jsPrinting = "printing"
+	jsDone     = "done"
+	jsFailed   = "Error"
+	jsCanceled = "canceled"
 )
 
 type Queue struct {
@@ -151,7 +155,7 @@ func (q *Queue) Submit(j *Job) *Job {
 	q.pending = append(q.pending, j)
 	q.remember(j)
 	q.mu.Unlock()
-	log.Printf("Auftrag %d „%s“ (%s): %d Seite(n) × %d eingereiht", j.ID, j.Name, j.Source, max(j.Pages, 1), j.Copies)
+	log.Printf("Job %d \"%s\" (%s): %d page(s) × %d queued", j.ID, j.Name, j.Source, max(j.Pages, 1), j.Copies)
 	select {
 	case q.wake <- struct{}{}:
 	default:
@@ -212,7 +216,7 @@ func (q *Queue) setStatus(st string, connected bool) {
 	q.status, q.connected, q.statusAt = st, connected, time.Now()
 	q.mu.Unlock()
 	if changed {
-		log.Printf("Drucker: %s", st)
+		log.Printf("Printer: %s", st)
 		q.onEvent()
 	}
 }
@@ -266,7 +270,7 @@ func (q *Queue) PollStatus() {
 		q.lastErr = err.Error()
 		q.mu.Unlock()
 		if was != stUnreachable || lastErr != err.Error() {
-			log.Printf("Drucker: %v%s", err, q.sinceInfo())
+			log.Printf("Printer: %v%s", err, q.sinceInfo())
 		}
 		q.setStatus(stUnreachable, false)
 		return
@@ -284,10 +288,10 @@ func (q *Queue) sinceInfo() string {
 	defer q.mu.Unlock()
 	s := ""
 	if !q.lastPrint.IsZero() {
-		s += fmt.Sprintf(" – letzter Druck vor %s", time.Since(q.lastPrint).Round(time.Second))
+		s += fmt.Sprintf(", last print %s ago", time.Since(q.lastPrint).Round(time.Second))
 	}
 	if !q.lastOK.IsZero() {
-		s += fmt.Sprintf(", letzte Antwort vor %s", time.Since(q.lastOK).Round(time.Second))
+		s += fmt.Sprintf(", last reply %s ago", time.Since(q.lastOK).Round(time.Second))
 	}
 	return s
 }
@@ -309,14 +313,14 @@ func (q *Queue) process(j *Job) {
 	j.pages, j.raw = nil, nil // Speicher freigeben
 	q.mu.Unlock()
 	if err != nil {
-		log.Printf("Auftrag %d „%s“ fehlgeschlagen: %v", j.ID, j.Name, err)
+		log.Printf("Job %d \"%s\" failed: %v", j.ID, j.Name, err)
 		q.PollStatus()
 		return
 	}
 	q.mu.Lock()
 	q.lastPrint, q.lastOK = time.Now(), time.Now()
 	q.mu.Unlock()
-	log.Printf("Auftrag %d „%s“ gedruckt in %.1fs", j.ID, j.Name, j.Seconds)
+	log.Printf("Job %d \"%s\" printed in %.1fs", j.ID, j.Name, j.Seconds)
 	q.setStatus(stReady, true)
 }
 
@@ -329,7 +333,7 @@ func (q *Queue) print(j *Job) error {
 	for i, p := range j.pages {
 		job := BuildJob(cfg, p, j.Copies)
 		if err := retry(func() error { return q.tr.Print(job) }); err != nil {
-			return fmt.Errorf("Seite %d: %w", i+1, err)
+			return fmt.Errorf("page %d: %w", i+1, err)
 		}
 		q.store.update(func(s *persisted) { s.LabelsPrinted += j.Copies })
 		q.onEvent()
@@ -342,7 +346,7 @@ func retry(f func() error) error {
 	if err == nil || unreachable(err) {
 		return err // ausgeschalteter Drucker: nicht noch einmal warten
 	}
-	log.Printf("Neuer Versuch nach Fehler: %v", err)
+	log.Printf("Retrying after error: %v", err)
 	time.Sleep(2 * time.Second)
 	return f()
 }
@@ -355,7 +359,7 @@ func (q *Queue) Cancel(j *Job) bool {
 		if p == j {
 			q.pending = append(q.pending[:i], q.pending[i+1:]...)
 			j.State, j.pages = jsCanceled, nil
-			log.Printf("Auftrag %d „%s“ abgebrochen", j.ID, j.Name)
+			log.Printf("Job %d \"%s\" canceled", j.ID, j.Name)
 			return true
 		}
 	}
@@ -364,7 +368,7 @@ func (q *Queue) Cancel(j *Job) bool {
 
 // Command sendet einen einfachen Befehl (Vorschub, Kalibrieren) über die Warteschlange hinweg.
 func (q *Queue) Command(name string, cmd []byte) error {
-	log.Printf("Befehl: %s", name)
+	log.Printf("Command: %s", name)
 	if err := q.tr.Send(cmd); err != nil {
 		q.setStatus(stUnreachable, false)
 		return err

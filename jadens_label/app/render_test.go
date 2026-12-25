@@ -111,7 +111,7 @@ func TestRenderImageAndCompose(t *testing.T) {
 	if m.W != 800 || m.H != 1200 {
 		t.Fatalf("Seite %d×%d", m.W, m.H)
 	}
-	if !strings.Contains(strings.Join(pages[0].Notes, ","), "gedreht") {
+	if !strings.Contains(strings.Join(pages[0].Notes, ","), "rotated") {
 		t.Errorf("nicht gedreht: %v", pages[0].Notes)
 	}
 	if m.CountBlack() == 0 {
@@ -133,7 +133,7 @@ func TestPDFPhotoIsDithered(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if !strings.Contains(strings.Join(pages[0].Notes, ","), "gerastert") {
+	if !strings.Contains(strings.Join(pages[0].Notes, ","), "dithered") {
 		t.Errorf("Foto im PDF nicht gerastert: %v", pages[0].Notes)
 	}
 	// Ein Verlauf gerastert: ungefähr zwischen 20 % und 80 % schwarz, nicht alles oder nichts
@@ -171,7 +171,7 @@ func TestSmallImageIsEnlarged(t *testing.T) {
 	}
 }
 
-// Rastermodus: „Schwarz-weiß“ schneidet auch Fotos hart, „Graustufen“ rastert auch Grafik.
+// raster mode: „Schwarz-weiß“ schneidet auch Fotos hart, „Graustufen“ rastert auch Grafik.
 func TestRasterModes(t *testing.T) {
 	photo := whiteGray(400, 600)
 	for i := range photo.Pix {
@@ -192,7 +192,7 @@ func TestRasterModes(t *testing.T) {
 	lay := testLayout
 	lay.Raster = rasterThreshold
 	pages, err := RenderDocument(b.Bytes(), profFit, lay)
-	if err != nil || strings.Contains(strings.Join(pages[0].Notes, ","), "gerastert") {
+	if err != nil || strings.Contains(strings.Join(pages[0].Notes, ","), "dithered") {
 		t.Errorf("Schwarz-weiß hat trotzdem gerastert: %v %v", err, pages[0].Notes)
 	}
 }
@@ -271,7 +271,7 @@ func TestRenderA4ShippingLabelPDF(t *testing.T) {
 	}
 	notes := strings.Join(pages[0].Notes, " | ")
 	t.Log(notes)
-	for _, want := range []string{"ausgeschnitten", "neu gezeichnet", "gedreht"} {
+	for _, want := range []string{"cropped", "redrawn", "rotated"} {
 		if !strings.Contains(notes, want) {
 			t.Errorf("erwartet %q in %q", want, notes)
 		}

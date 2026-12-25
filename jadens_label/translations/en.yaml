@@ -1,13 +1,13 @@
 configuration:
   mac:
     name: Printer MAC address
-    description: Classic Bluetooth address (not the "_BLE" one). Leave empty to find a "JD-…" printer automatically
+    description: Classic Bluetooth address (not the "_BLE" one). Leave empty to find a printer by its name
   channel:
     name: RFCOMM channel (optional)
-    description: Empty or 0 = ask the printer (SDP). 2 on the JD-668BT/268BT
+    description: Empty or 0 = ask the printer (SDP). Usually leave this empty
   density:
     name: Print density
-    description: 0–15. 5–6 is right for the JD-668BT, higher values make barcodes bleed
+    description: 0–15. Start at 6; higher values make barcodes bleed
   speed:
     name: Print speed
     description: 1–6. Slower prints cleaner
@@ -17,10 +17,13 @@ configuration:
   offset_y_mm:
     name: Vertical offset (mm)
     description: Positive = down
+  label_size:
+    name: Label size
+    description: The labels loaded in the printer (inches). Can also be changed on the web page. "custom" uses the width and length below
   label_width_mm:
-    name: Label width (mm)
+    name: Custom label width (mm)
   label_height_mm:
-    name: Label length (mm)
+    name: Custom label length (mm)
   gap_mm:
     name: Gap between labels (mm)
   margin_mm:
@@ -30,7 +33,7 @@ configuration:
     description: auto = print label-sized pages whole, otherwise (e.g. A4 shipping sheet) crop to the content · fit · actual · crop
   compression:
     name: Image compression
-    description: zlib = fast (~5 s per label, tested on the JD-668BT). If labels come out blank, set to "none" (~25 s per label)
+    description: Keep "none" for the KNAON Y41BT. "zlib" is faster but printed inverted and striped on it
   raster:
     name: Raster mode
     description: auto = dither photos, everything else hard black/white · threshold = always black/white · dither = always dither (greys as dot patterns)
@@ -50,7 +53,7 @@ configuration:
     name: Printer name
   keep_connected:
     name: Keep Bluetooth connection open
-    description: Recommended. The JD-668BT's Bluetooth module crashes after roughly 500 connection setups; keeping one connection open avoids that. The JADENS phone app can't connect while the add-on runs
+    description: Recommended. Keeps one connection open. The printer's phone app can't connect while this runs
   status_interval:
     name: Status poll (s)
     description: 0 = only while printing. Without a kept connection at most every 30 minutes

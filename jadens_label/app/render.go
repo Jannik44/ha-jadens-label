@@ -65,10 +65,10 @@ func resolveProfile(profile string, pageIsLabel bool, contentFrac func() float64
 
 // Anzeigenamen für Home Assistant und die Oberfläche
 var profileNames = map[string]string{
-	profAuto:   "Automatisch",
-	profFit:    "Ganze Seite einpassen",
-	profActual: "Originalgröße",
-	profCrop:   "Inhalt zuschneiden",
+	profAuto:   "Automatic",
+	profFit:    "Fit whole page",
+	profActual: "Actual size",
+	profCrop:   "Crop to content",
 }
 
 // Layout beschreibt das Etikett in Druckpunkten.
@@ -92,9 +92,9 @@ const (
 var rasterModes = []string{rasterAuto, rasterThreshold, rasterDither}
 
 var rasterNames = map[string]string{
-	rasterAuto:      "Automatisch",
-	rasterThreshold: "Schwarz-weiß",
-	rasterDither:    "Graustufen",
+	rasterAuto:      "Automatic",
+	rasterThreshold: "Black and white",
+	rasterDither:    "Grayscale",
 }
 
 func validRaster(m string) bool { return m == rasterAuto || m == rasterThreshold || m == rasterDither }
@@ -138,7 +138,7 @@ func RenderDocument(data []byte, profile string, lay Layout) ([]*Page, error) {
 	default:
 		img, _, derr := image.Decode(bytes.NewReader(data))
 		if derr != nil {
-			return nil, errors.New("unbekanntes Format – erwartet PDF, PNG, JPEG, GIF, PWG- oder Apple-Raster")
+			return nil, errors.New("unknown format, expected PDF, PNG, JPEG, GIF, PWG or Apple raster")
 		}
 		raster = []rasterPage{{Gray: toGray(img)}}
 	}
@@ -322,7 +322,7 @@ func renderPDF(data []byte, profile string, lay Layout) ([]*Page, error) {
 	lows, _ := filepath.Glob(filepath.Join(dir, "low-*.pgm"))
 	sort.Slice(lows, func(i, j int) bool { return pageNo(lows[i]) < pageNo(lows[j]) })
 	if len(lows) == 0 {
-		return nil, errors.New("PDF enthält keine Seiten")
+		return nil, errors.New("PDF has no pages")
 	}
 	var pages []*Page
 	for i, lp := range lows {
@@ -332,7 +332,7 @@ func renderPDF(data []byte, profile string, lay Layout) ([]*Page, error) {
 		}
 		p, err := renderPDFPage(pdf, pageNo(lp), low, lowDPI, profile, lay)
 		if err != nil {
-			return nil, fmt.Errorf("Seite %d: %w", i+1, err)
+			return nil, fmt.Errorf("page %d: %w", i+1, err)
 		}
 		pages = append(pages, p)
 	}
@@ -361,17 +361,17 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 	if prof == profCrop || prof == profCropFit {
 		r, ok := contentBox(low, lowDPI/25.4)
 		if !ok {
-			return nil, errors.New("Seite ist leer")
+			return nil, errors.New("page is blank")
 		}
 		area = rect{r.X / lowDPI * 72, r.Y / lowDPI * 72, r.W / lowDPI * 72, r.H / lowDPI * 72}
-		pg.Notes = append(pg.Notes, fmt.Sprintf("Inhalt %.0f×%.0f mm ausgeschnitten", area.W/72*25.4, area.H/72*25.4))
+		pg.Notes = append(pg.Notes, fmt.Sprintf("cropped %.0f×%.0f mm of content", area.W/72*25.4, area.H/72*25.4))
 	}
 	rot, scale := placement(area.W/72*203, area.H/72*203, prof, lay)
 	dpi := 203 * scale
 	x, y := int(area.X/72*dpi+0.5), int(area.Y/72*dpi+0.5)
 	w, h := int(area.W/72*dpi+0.5), int(area.H/72*dpi+0.5)
 	if w < 1 || h < 1 {
-		return nil, errors.New("Inhalt zu klein")
+		return nil, errors.New("content too small")
 	}
 	target, err := renderCrop(pdf, n, dpi, x, y, w, h)
 	if err != nil {
@@ -381,9 +381,9 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 		// Foto im PDF (z. B. Bild vom Handy über den Druckdialog): rastern statt hart schneiden
 		pg.Mono = compose(Dither(lighten(target)), rot, lay)
 		if rot {
-			pg.Notes = append(pg.Notes, "gedreht")
+			pg.Notes = append(pg.Notes, "rotated")
 		}
-		pg.Notes = append(pg.Notes, "gerastert (Graustufen)", fmt.Sprintf("Maßstab %.0f %%", scale*100))
+		pg.Notes = append(pg.Notes, "dithered (grayscale)", fmt.Sprintf("scale %.0f %%", scale*100))
 		return pg, nil
 	}
 	content := Threshold(target, 128)
@@ -398,14 +398,14 @@ func renderPDFPage(pdf string, n int, low *image.Gray, lowDPI float64, profile s
 			if err == nil {
 				pg.Notes = append(pg.Notes, regenerateCodes(content, hi, k, scale, lay.Debug)...)
 			} else {
-				log.Printf("Hochauflösende Kopie fehlgeschlagen: %v", err)
+				log.Printf("high-resolution copy failed: %v", err)
 			}
 		}
 	}
 	if rot {
-		pg.Notes = append(pg.Notes, "gedreht")
+		pg.Notes = append(pg.Notes, "rotated")
 	}
-	pg.Notes = append(pg.Notes, fmt.Sprintf("Maßstab %.0f %%", scale*100))
+	pg.Notes = append(pg.Notes, fmt.Sprintf("scale %.0f %%", scale*100))
 	pg.Mono = compose(content, rot, lay)
 	return pg, nil
 }
@@ -428,7 +428,7 @@ func run(name string, args ...string) error {
 	cmd.Stderr = &stderr
 	if err := cmd.Run(); err != nil {
 		if errors.Is(err, exec.ErrNotFound) {
-			return fmt.Errorf("%s nicht installiert (poppler-utils)", name)
+			return fmt.Errorf("%s is not installed (poppler-utils)", name)
 		}
 		return fmt.Errorf("%s: %v %s", name, err, strings.TrimSpace(stderr.String()))
 	}
@@ -465,7 +465,7 @@ func readPGM(path string) (*image.Gray, error) {
 		vals = append(vals, v)
 	}
 	if magic != "P5" || vals[2] != 255 {
-		return nil, fmt.Errorf("PGM: Format %s/%d nicht unterstützt", magic, vals[2])
+		return nil, fmt.Errorf("PGM: format %s/%d not supported", magic, vals[2])
 	}
 	r.ReadByte() // ein Trennzeichen nach dem Kopf
 	g := image.NewGray(image.Rect(0, 0, vals[0], vals[1]))
@@ -509,7 +509,7 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 	if prof == profCrop || prof == profCropFit || prof == profCropAny {
 		if r, ok := contentBox(g, px); ok {
 			area = r
-			pg.Notes = append(pg.Notes, "Inhalt ausgeschnitten")
+			pg.Notes = append(pg.Notes, "cropped to content")
 		}
 	}
 	// Bildpunkte → Druckpunkte bei Originalgröße
@@ -525,7 +525,7 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 	var content *Mono
 	if wantDither(lay.Raster, small) {
 		content = Dither(lighten(small))
-		pg.Notes = append(pg.Notes, "gerastert (Graustufen)")
+		pg.Notes = append(pg.Notes, "dithered (grayscale)")
 	} else {
 		content = Threshold(small, 128)
 		if lay.Codes && f < 0.67 {
@@ -533,9 +533,9 @@ func renderImage(g *image.Gray, dpi int, profile string, lay Layout) (*Page, err
 		}
 	}
 	if rot {
-		pg.Notes = append(pg.Notes, "gedreht")
+		pg.Notes = append(pg.Notes, "rotated")
 	}
-	pg.Notes = append(pg.Notes, fmt.Sprintf("Maßstab %.0f %%", scale*100))
+	pg.Notes = append(pg.Notes, fmt.Sprintf("scale %.0f %%", scale*100))
 	pg.Mono = compose(content, rot, lay)
 	return pg, nil
 }

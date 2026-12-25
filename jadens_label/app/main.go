@@ -26,6 +26,7 @@ type Options struct {
 	Speed          int     `json:"speed"`
 	OffsetXmm      float64 `json:"offset_x_mm"`
 	OffsetYmm      float64 `json:"offset_y_mm"`
+	LabelSize      string  `json:"label_size"`
 	WidthMM        float64 `json:"label_width_mm"`
 	HeightMM       float64 `json:"label_height_mm"`
 	GapMM          float64 `json:"gap_mm"`
@@ -54,27 +55,30 @@ func intPtr(i int) *int    { return &i }
 // defaultOptions: Dichte 6 am JD-668BT ermittelt. Kanal 0 = per SDP suchen.
 // Den Versatz muss jeder Drucker selbst bekommen (Testetikett), deshalb 0/0.
 func defaultOptions() Options {
-	return Options{Channel: 0, Density: 6, Speed: 3, OffsetXmm: 0, OffsetYmm: 0,
-		WidthMM: 100, HeightMM: 150, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "zlib", Raster: rasterAuto,
-		RedrawCodes: boolPtr(true), Raw9100: boolPtr(true), StatusInterval: intPtr(60), MQTTPort: 1883,
-		KeepConnected: boolPtr(true), IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "JADENS Etikettendrucker"}
+	return Options{Channel: 0, Density: 6, Speed: 2, OffsetXmm: 0, OffsetYmm: 0,
+		LabelSize: "2x2", WidthMM: 50.8, HeightMM: 50.8, GapMM: 2, MarginMM: 3, Profile: profAuto, Compression: "none", Raster: rasterAuto,
+		RedrawCodes: boolPtr(true), Raw9100: boolPtr(false), StatusInterval: intPtr(60), MQTTPort: 1883,
+		KeepConnected: boolPtr(true), IPP: boolPtr(true), IPPPort: 631, MDNS: boolPtr(true), PrinterName: "Label Printer"}
 }
 
 func loadOptions(path string) Options {
 	o := defaultOptions()
 	data, err := os.ReadFile(path)
 	if err != nil {
-		log.Printf("Keine Optionen unter %s (%v), nutze Standardwerte", path, err)
+		log.Printf("No settings at %s (%v), using defaults", path, err)
 		return o
 	}
 	if len(bytes.TrimSpace(data)) > 0 {
 		if err := json.Unmarshal(data, &o); err != nil {
-			log.Fatalf("Optionen ungültig: %v", err)
+			log.Fatalf("Invalid settings: %v", err)
 		}
 	}
 	d := defaultOptions()
-	if o.Compression != "none" {
-		o.Compression = "zlib"
+	if o.Compression != "zlib" {
+		o.Compression = "none"
+	}
+	if !validSize(o.LabelSize) {
+		o.LabelSize = d.LabelSize
 	}
 	if o.WidthMM <= 0 || o.HeightMM <= 0 {
 		o.WidthMM, o.HeightMM = d.WidthMM, d.HeightMM
@@ -103,20 +107,20 @@ func loadOptions(path string) Options {
 func dots(mmv float64) int { return int(math.Round(mmv * dotsPerMM)) }
 
 func main() {
-	optsPath := flag.String("options", "/data/options.json", "Pfad zur Optionsdatei")
-	statePath := flag.String("state", "/data/state.json", "Datei für Zähler und Einstellungen")
-	mac := flag.String("mac", "", "MAC-Adresse des Druckers (überschreibt die Option)")
-	listen := flag.String("listen", ":8099", "Adresse für Oberfläche und REST-API")
-	rawAddr := flag.String("raw", ":9100", "Adresse für Rohdruck (Port 9100)")
-	debug := flag.Bool("debug", false, "Ausführliches Log")
-	simulate := flag.String("simulate", "", "Entwicklung: nicht drucken, sondern PNGs in dieses Verzeichnis schreiben")
-	preview := flag.String("preview", "", "Datei rastern, als PNG neben die Datei schreiben und beenden")
-	printFile := flag.String("print", "", "Datei drucken und beenden (Test ohne Home Assistant)")
-	profile := flag.String("profile", "", "Profil für -preview/-print (auto, fit, actual, crop)")
-	noHA := flag.Bool("no-ha", false, "Ohne Home Assistant laufen (lokaler Test)")
-	ippAddr := flag.String("ipp", "", "Adresse für den IPP-Druckserver (überschreibt ipp_port), z. B. :8631")
-	noMDNS := flag.Bool("no-mdns", false, "Drucker nicht per mDNS im Netz anmelden")
-	mdnsHost := flag.String("mdns-host", "jadens-label", "Hostname für mDNS (<name>.local)")
+	optsPath := flag.String("options", "/data/options.json", "path to the settings file")
+	statePath := flag.String("state", "/data/state.json", "file for counter and settings")
+	mac := flag.String("mac", "", "printer MAC address (overrides the setting)")
+	listen := flag.String("listen", ":8099", "address for web page and REST API")
+	rawAddr := flag.String("raw", ":9100", "address for raw printing (port 9100)")
+	debug := flag.Bool("debug", false, "verbose log")
+	simulate := flag.String("simulate", "", "development: do not print, write PNGs to this folder")
+	preview := flag.String("preview", "", "render a file to PNG next to it and exit")
+	printFile := flag.String("print", "", "print a file and exit (test without Home Assistant)")
+	profile := flag.String("profile", "", "profile for -preview/-print (auto, fit, actual, crop)")
+	noHA := flag.Bool("no-ha", false, "run without Home Assistant (local test)")
+	ippAddr := flag.String("ipp", "", "address for the IPP print server (overrides ipp_port), e.g. :8631")
+	noMDNS := flag.Bool("no-mdns", false, "do not announce the printer via mDNS")
+	mdnsHost := flag.String("mdns-host", "label-printer", "host name for mDNS (<name>.local)")
 	flag.Parse()
 	log.SetFlags(log.LstdFlags)
 
@@ -125,20 +129,22 @@ func main() {
 		o.MAC = strings.ToUpper(*mac)
 	}
 	o.Debug = o.Debug || *debug
-	sdpSummary = func(s string) { log.Printf("Bluetooth: Dienste des Druckers laut SDP: %s", s) }
+	sdpSummary = func(s string) { log.Printf("Bluetooth: printer services reported by SDP: %s", s) }
 	if *profile != "" {
 		o.Profile = *profile
 	}
 
-	st := openStore(*statePath, Settings{Density: o.Density, Speed: o.Speed, Profile: o.Profile, Raster: o.Raster})
+	st := openStore(*statePath, Settings{Density: o.Density, Speed: o.Speed, Profile: o.Profile, Raster: o.Raster, Size: o.LabelSize})
 	labelCfg := func() LabelConfig {
 		s := st.settings()
-		return LabelConfig{WidthMM: o.WidthMM, HeightMM: o.HeightMM, GapMM: o.GapMM, Density: s.Density, Speed: s.Speed,
+		lw, lh := sizeMM(s.Size, o.WidthMM, o.HeightMM)
+		return LabelConfig{WidthMM: lw, HeightMM: lh, GapMM: o.GapMM, Density: s.Density, Speed: s.Speed,
 			NoCompression: o.Compression == "none"}
 	}
 	layout := func() Layout {
-		w, h := labelCfg().Dots()
-		return Layout{W: w, H: h, Margin: dots(o.MarginMM), OffX: dots(o.OffsetXmm), OffY: dots(o.OffsetYmm),
+		cfg := labelCfg()
+		w, h := cfg.Dots()
+		return Layout{W: w, H: h, Margin: dots(marginMM(o.MarginMM, cfg.HeightMM)), OffX: dots(o.OffsetXmm), OffY: dots(o.OffsetYmm),
 			Codes: *o.RedrawCodes, Debug: o.Debug, Raster: st.settings().Raster}
 	}
 
@@ -148,7 +154,7 @@ func main() {
 
 	// Verbindung zum Drucker
 	var tr Transport
-	dev := Device{ID: "printer", Name: "JADENS Etikettendrucker", MAC: o.MAC}
+	dev := Device{ID: "printer", Name: "Label Printer", MAC: o.MAC}
 	switch {
 	case *simulate != "":
 		tr = newSimPrinter(*simulate)
@@ -157,8 +163,8 @@ func main() {
 	default:
 		tr = &autoTransport{channel: o.Channel, debug: o.Debug, keep: *o.KeepConnected}
 	}
-	log.Printf("Drucker: %s · Etikett %s×%s mm, Abstand %s mm · Dichte %d, Geschwindigkeit %d · Versatz %+.1f/%+.1f mm · Kompression %s",
-		tr.Name(), mm(o.WidthMM), mm(o.HeightMM), mm(o.GapMM), st.settings().Density, st.settings().Speed, o.OffsetXmm, o.OffsetYmm, o.Compression)
+	log.Printf("Printer: %s · label %s×%s mm, gap %s mm · density %d, speed %d · offset %+.1f/%+.1f mm · compression %s",
+		tr.Name(), mm(labelCfg().WidthMM), mm(labelCfg().HeightMM), mm(o.GapMM), st.settings().Density, st.settings().Speed, o.OffsetXmm, o.OffsetYmm, o.Compression)
 
 	q := newQueue(tr, st, labelCfg)
 
@@ -170,7 +176,7 @@ func main() {
 	signal.Notify(sigs, syscall.SIGTERM, syscall.SIGINT)
 	go func() {
 		s := <-sigs
-		log.Printf("%v empfangen – beende", s)
+		log.Printf("received %v, shutting down", s)
 		tr.Close()
 		os.Exit(0)
 	}()
@@ -189,7 +195,7 @@ func main() {
 		if err != nil {
 			return err
 		}
-		q.Submit(&Job{Name: "Testetikett", Source: "Taste", pages: []*Mono{p.Mono}})
+		q.Submit(&Job{Name: "Test label", Source: "Button", pages: []*Mono{p.Mono}})
 		return nil
 	}
 	pressButton := func(key string) error {
@@ -197,18 +203,18 @@ func main() {
 		case "test_label":
 			return testLabel()
 		case "feed":
-			go q.Command("Vorschub", cmdFeed)
+			go q.Command("Feed", cmdFeed)
 		case "calibrate":
-			go q.Command("Etikettenabstand kalibrieren", cmdCalibrate)
+			go q.Command("Calibrate label gap", cmdCalibrate)
 		default:
-			return fmt.Errorf("unbekannte Taste %q", key)
+			return fmt.Errorf("unknown button %q", key)
 		}
 		return nil
 	}
 	cmds := Commands{
 		Button: func(key string) {
 			if err := pressButton(key); err != nil {
-				log.Printf("Taste %s: %v", key, err)
+				log.Printf("Button %s: %v", key, err)
 			}
 		},
 		Set: func(key, value string) {
@@ -230,6 +236,10 @@ func main() {
 							p.Settings.Profile = id
 						}
 					}
+				case "size":
+					if validSize(value) {
+						p.Settings.Size = value
+					}
 				case "raster":
 					for id, name := range rasterNames {
 						if value == name || value == id {
@@ -238,7 +248,7 @@ func main() {
 					}
 				}
 			})
-			log.Printf("Einstellung %s = %s", key, value)
+			log.Printf("Setting %s = %s", key, value)
 			q.onEvent()
 		},
 		Notify: func(msg string) {
@@ -259,14 +269,14 @@ func main() {
 				if pub, err = newPublisher(o, dev, cmds); err == nil {
 					break
 				}
-				log.Printf("Kein Weg zu Home Assistant: %v – neuer Versuch in 30s", err)
+				log.Printf("Cannot reach Home Assistant: %v, retrying in 30s", err)
 				time.Sleep(30 * time.Second)
 			}
-			log.Printf("Veröffentliche über %s", pub.Name())
+			log.Printf("Publishing via %s", pub.Name())
 			tick := time.NewTicker(time.Minute)
 			for {
 				if err := pub.Publish(dev, HAState{Queue: q.State(), Settings: st.settings()}); err != nil {
-					log.Printf("Fehler beim Veröffentlichen: %v", err)
+					log.Printf("Publishing failed: %v", err)
 				}
 				select {
 				case <-events:
@@ -281,14 +291,14 @@ func main() {
 		go serveRaw9100(*rawAddr, q, layout, func() string { return st.settings().Profile })
 	}
 
-	srv := &Server{q: q, layout: layout, settings: st.settings, buttons: pressButton,
+	srv := &Server{q: q, layout: layout, settings: st.settings, buttons: pressButton, set: cmds.Set,
 		info: func() map[string]any {
 			port := (*listen)[strings.LastIndex(*listen, ":")+1:]
 			return map[string]any{"port": port, "raw9100": *o.Raw9100,
-				"label": fmt.Sprintf("%s×%s mm", mm(o.WidthMM), mm(o.HeightMM)), "printer": tr.Name()}
+				"label": fmt.Sprintf("%s×%s mm", mm(labelCfg().WidthMM), mm(labelCfg().HeightMM)), "printer": tr.Name()}
 		}}
 	go func() {
-		log.Printf("Oberfläche und REST-API auf %s", *listen)
+		log.Printf("Web page and REST API on %s", *listen)
 		if err := http.ListenAndServe(*listen, srv.routes()); err != nil {
 			log.Fatalf("HTTP: %v", err)
 		}
@@ -307,9 +317,9 @@ func main() {
 		ipps := newIPPServer(q, layout, labelCfg, o.PrinterName, seed, webPort)
 		ipps.debug = o.Debug
 		go func() {
-			log.Printf("Druckdialog (IPP) auf %s – Adresse ipp://<Home-Assistant>:%s/ipp/print", addr, addr[strings.LastIndex(addr, ":")+1:])
+			log.Printf("Print dialog (IPP) on %s, address ipp://<Home-Assistant>:%s/ipp/print", addr, addr[strings.LastIndex(addr, ":")+1:])
 			if err := http.ListenAndServe(addr, ipps); err != nil {
-				log.Printf("IPP nicht verfügbar: %v", err)
+				log.Printf("IPP not available: %v", err)
 			}
 		}()
 		if *o.MDNS && !*noMDNS {
@@ -320,7 +330,7 @@ func main() {
 			go func() {
 				time.Sleep(time.Second)
 				if _, err := announceIPP(o.PrinterName, *mdnsHost, port, ipps.uuid, "http://"+*mdnsHost+".local:"+webPort+"/"); err != nil {
-					log.Printf("mDNS: %v – Drucker im Gerät von Hand mit der IPP-Adresse hinzufügen", err)
+					log.Printf("mDNS: %v, add the printer by hand with its IPP address", err)
 				}
 			}()
 		}
@@ -330,10 +340,10 @@ func main() {
 	if !*o.KeepConnected && interval > 0 && interval < 30*time.Minute {
 		// Ohne gehaltene Verbindung kostet jede Abfrage einen Verbindungsaufbau – das
 		// Bluetooth-Modul verträgt nur einige hundert davon
-		log.Printf("Statusabfrage ohne gehaltene Verbindung: alle 30 min statt alle %v", interval)
+		log.Printf("Status check without a kept connection: every 30 min instead of every %v", interval)
 		interval = 30 * time.Minute
 	}
-	log.Printf("Bluetooth-Verbindung %s, Statusabfrage alle %v", map[bool]string{true: "wird gehalten", false: "nur bei Bedarf"}[*o.KeepConnected], interval)
+	log.Printf("Bluetooth connection %s, status check every %v", map[bool]string{true: "kept open", false: "only when needed"}[*o.KeepConnected], interval)
 	q.Run(interval)
 }
 
@@ -358,7 +368,7 @@ func runPreview(path, profile string, lay Layout) int {
 		}
 		png.Encode(f, p.Mono.Image())
 		f.Close()
-		log.Printf("Seite %d → %s (%s)", i+1, out, strings.Join(p.Notes, ", "))
+		log.Printf("Page %d → %s (%s)", i+1, out, strings.Join(p.Notes, ", "))
 	}
 	return 0
 }
@@ -382,10 +392,10 @@ func runPrint(path string, q *Queue, profile string, lay Layout) int {
 		log.Print(err)
 		return 1
 	}
-	j := &Job{Name: filepath.Base(path), Source: "Kommandozeile"}
+	j := &Job{Name: filepath.Base(path), Source: "Command line"}
 	for _, p := range pages {
 		j.pages = append(j.pages, p.Mono)
-		log.Printf("Seite: %s", strings.Join(p.Notes, ", "))
+		log.Printf("Page: %s", strings.Join(p.Notes, ", "))
 	}
 	q.Submit(j)
 	q.mu.Lock()
@@ -393,7 +403,7 @@ func runPrint(path string, q *Queue, profile string, lay Layout) int {
 	q.mu.Unlock()
 	q.process(j)
 	if j.State != jsDone {
-		log.Printf("Fehler: %s", j.Error)
+		log.Printf("Error: %s", j.Error)
 		return 1
 	}
 	return 0

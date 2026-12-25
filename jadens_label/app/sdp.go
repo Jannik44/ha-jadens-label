@@ -72,24 +72,24 @@ func parseDE(b []byte) (dataElement, int, error) {
 		n = 1 << size
 	case size == 5:
 		if len(b) < 2 {
-			return dataElement{}, 0, errors.New("SDP: zu kurz")
+			return dataElement{}, 0, errors.New("SDP: too short")
 		}
 		n, pos = int(b[1]), 2
 	case size == 6:
 		if len(b) < 3 {
-			return dataElement{}, 0, errors.New("SDP: zu kurz")
+			return dataElement{}, 0, errors.New("SDP: too short")
 		}
 		n, pos = int(binary.BigEndian.Uint16(b[1:3])), 3
 	case size == 7:
 		if len(b) < 5 {
-			return dataElement{}, 0, errors.New("SDP: zu kurz")
+			return dataElement{}, 0, errors.New("SDP: too short")
 		}
 		n, pos = int(binary.BigEndian.Uint32(b[1:5])), 5
 	default:
-		return dataElement{}, 0, fmt.Errorf("SDP: Größe %d für Typ %d", size, typ)
+		return dataElement{}, 0, fmt.Errorf("SDP: size %d for type %d", size, typ)
 	}
 	if pos+n > len(b) {
-		return dataElement{}, 0, errors.New("SDP: Element länger als Daten")
+		return dataElement{}, 0, errors.New("SDP: element longer than data")
 	}
 	d := dataElement{typ: typ, value: b[pos : pos+n]}
 	if typ == 6 || typ == 7 {
@@ -143,7 +143,7 @@ func serialChannel(lists dataElement) (int, error) {
 				}
 			}
 		}
-		kind := "andere Klasse"
+		kind := "other class"
 		if isSerial {
 			kind = "Serial Port"
 		}
@@ -160,7 +160,7 @@ func serialChannel(lists dataElement) (int, error) {
 	if found > 0 {
 		return found, nil
 	}
-	return 0, errors.New("kein Dienst „Serial Port“ mit RFCOMM-Kanal gefunden")
+	return 0, errors.New("no \"Serial Port\" service with an RFCOMM channel found")
 }
 
 // sdpRequest baut eine ServiceSearchAttributeRequest für „Serial Port“, Attribute 0–4.
@@ -238,13 +238,13 @@ func lookupSerialChannel(mac string) (int, error) {
 func parseSDPResponse(b []byte) (data, cont []byte, err error) {
 	if len(b) < 7 || b[0] != 0x07 {
 		if len(b) > 0 && b[0] == 0x01 {
-			return nil, nil, errors.New("SDP: Fehlerantwort")
+			return nil, nil, errors.New("SDP: error reply")
 		}
-		return nil, nil, fmt.Errorf("SDP: unerwartete Antwort % x", b[:min(len(b), 8)])
+		return nil, nil, fmt.Errorf("SDP: unexpected reply % x", b[:min(len(b), 8)])
 	}
 	cnt := int(binary.BigEndian.Uint16(b[5:7]))
 	if 7+cnt+1 > len(b) {
-		return nil, nil, errors.New("SDP: Antwort zu kurz")
+		return nil, nil, errors.New("SDP: reply too short")
 	}
 	data = b[7 : 7+cnt]
 	cl := int(b[7+cnt])

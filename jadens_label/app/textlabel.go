@@ -83,7 +83,7 @@ func RenderText(msg string, lay Layout) (*Page, error) {
 	}
 	items := parseMarkup(msg)
 	if len(items) == 0 {
-		return nil, fmt.Errorf("leerer Text")
+		return nil, fmt.Errorf("empty text")
 	}
 	w, h := lay.W-2*lay.Margin, lay.H-2*lay.Margin
 	var lastErr error
@@ -97,13 +97,13 @@ func RenderText(msg string, lay Layout) (*Page, error) {
 			content := Threshold(g.SubImage(image.Rect(0, 0, w, h)).(*image.Gray), 128)
 			page := NewMono(lay.W, lay.H)
 			page.Blit(content, lay.Margin+lay.OffX, lay.Margin+lay.OffY)
-			return &Page{Mono: page, Notes: []string{fmt.Sprintf("Text, Schriftgröße %.0f Punkte", size)}}, nil
+			return &Page{Mono: page, Notes: []string{fmt.Sprintf("text, font size %.0f", size)}}, nil
 		}
 	}
 	if lastErr != nil {
 		return nil, lastErr
 	}
-	return nil, fmt.Errorf("Text passt nicht aufs Etikett")
+	return nil, fmt.Errorf("text does not fit on the label")
 }
 
 // layoutText zeichnet alles untereinander; liefert die benötigte Höhe.
@@ -165,7 +165,7 @@ func layoutText(items []textItem, w, h int, size float64) (*image.Gray, int, err
 			n := bm.GetWidth()
 			mod := max(2, min(4, w/n))
 			if n*2 > w {
-				return nil, 0, fmt.Errorf("Barcode %q zu lang für das Etikett", it.text)
+				return nil, 0, fmt.Errorf("barcode %q is too long for the label", it.text)
 			}
 			bh := int(size * 2.2)
 			drawMatrix(g, bm, (w-n*mod)/2, y, mod, bh)
@@ -236,13 +236,17 @@ func wrap(face font.Face, text string, w int) []string {
 func TestLabel(lay Layout, cfg LabelConfig, offXmm, offYmm float64) (*Page, error) {
 	comp := "zlib"
 	if cfg.NoCompression {
-		comp = "aus"
+		comp = "off"
 	}
-	msg := fmt.Sprintf("# JADENS Testetikett\n%s\n---\nDichte %d · Geschwindigkeit %d\nVersatz %+.1f mm / %+.1f mm · Kompression %s\nEtikett %s × %s mm, Abstand %s mm\n\nDer Rahmen sollte rundum 2 mm vom Rand liegen.\n\nQR: Testetikett JADENS %s",
-		time.Now().Format("02.01.2006 15:04"), cfg.Density, cfg.Speed, offXmm, offYmm, comp,
+	msg := fmt.Sprintf("# Test label\n%s\n---\nDensity %d · speed %d\nOffset %+.1f mm / %+.1f mm · compression %s\nLabel %s × %s mm, gap %s mm\n\nThe frame should sit 2 mm from every edge.\n\nQR: Test label %s",
+		time.Now().Format("2006-01-02 15:04"), cfg.Density, cfg.Speed, offXmm, offYmm, comp,
 		mm(cfg.WidthMM), mm(cfg.HeightMM), mm(cfg.GapMM), time.Now().Format("2006-01-02T15:04:05"))
 	l := lay
-	l.Margin = max(lay.Margin, 40) // 5 mm, damit der Text nicht am Rahmen klebt
+	l.Margin = max(lay.Margin, 40) // 5 mm, so the text does not touch the frame
+	if cfg.HeightMM < 40 {         // short labels: size only, no QR code
+		msg = fmt.Sprintf("Test %s × %s mm", mm(cfg.WidthMM), mm(cfg.HeightMM))
+		l.Margin = 24
+	}
 	p, err := RenderText(msg, l)
 	if err != nil {
 		return nil, err
@@ -255,6 +259,6 @@ func TestLabel(lay Layout, cfg LabelConfig, offXmm, offYmm float64) (*Page, erro
 	m.Fill(x0, y1-2, x1, y1, true)
 	m.Fill(x0, y0, x0+2, y1, true)
 	m.Fill(x1-2, y0, x1, y1, true)
-	p.Notes = []string{"Testetikett"}
+	p.Notes = []string{"Test label"}
 	return p, nil
 }

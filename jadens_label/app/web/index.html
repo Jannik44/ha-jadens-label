@@ -105,6 +105,12 @@ button.b:disabled{opacity:.5;cursor:default}
     </div>
   </div>
   <div class="card">
+    <h2>Logo for Kept labels</h2>
+    <p class="help" id="logostate"></p>
+    <input type="file" id="logo" accept="image/png,image/jpeg">
+    <div class="btns"><button class="b" id="logodel">Remove logo</button></div>
+  </div>
+  <div class="card">
     <h2>Recent jobs</h2>
     <table class="jobs" id="jobs"></table>
   </div>
@@ -159,6 +165,12 @@ $('size').onchange=async()=>{
     msg('Label size saved. Load those labels, then tap Calibrate.',true);$('prev').innerHTML=''}
   catch(e){msg(e.message,false)}refresh();
 };
+async function logo(opts){
+  try{const r=await fetch('api/logo',opts);const j=await r.json();if(!r.ok)throw new Error(j.error);msg('Logo updated',true)}
+  catch(e){msg(e.message,false)}refresh();
+}
+$('logo').onchange=e=>{const f=e.target.files[0];if(!f)return;const fd=new FormData();fd.append('file',f);logo({method:'POST',body:fd});e.target.value=''};
+$('logodel').onclick=()=>logo({method:'DELETE'});
 $('bprev').onclick=()=>run(false);
 $('bprint').onclick=()=>run(true);
 document.querySelectorAll('[data-btn]').forEach(b=>b.onclick=async()=>{
@@ -185,6 +197,7 @@ async function refresh(){
       const i=j.info;$('info').innerHTML=`<b>Network printing</b><br>REST: <code>curl -F file=@label.pdf http://${location.hostname}:${i.port}/api/print</code>`+(i.raw9100?`<br>Raw TSPL/PDF: Port <code>9100</code>`:'')+``;
     }
     if(document.activeElement!==$('size'))$('size').value=j.settings.size;
+    $('logostate').textContent=j.logo?'A logo is saved on this device.':'No logo yet.';
     $('jobs').innerHTML=(p.jobs||[]).slice(0,10).map(x=>`<tr><td>${new Date(x.created).toLocaleTimeString('en-US',{hour:'2-digit',minute:'2-digit'})}</td><td>${esc(x.name)}<br><span class="help">${esc(x.source)}${x.error?' – '+esc(x.error):''}</span></td><td class="st"><span class="dot ${x.state==='done'?'ok':x.state==='Error'?'bad':'warn'}"></span>${x.state}</td></tr>`).join('')||'<tr><td class="help">none yet</td></tr>';
   }catch(e){}
 }

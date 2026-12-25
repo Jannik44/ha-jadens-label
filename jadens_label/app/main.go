@@ -47,6 +47,7 @@ type Options struct {
 	MQTTUser       string  `json:"mqtt_user"`
 	MQTTPassword   string  `json:"mqtt_password"`
 	Debug          bool    `json:"debug"`
+	KeptSecret     string  `json:"kept_secret"`
 }
 
 func boolPtr(b bool) *bool { return &b }
@@ -292,6 +293,7 @@ func main() {
 	}
 
 	srv := &Server{q: q, layout: layout, settings: st.settings, buttons: pressButton, set: cmds.Set,
+		kept: &keptReceiver{secret: strings.TrimSpace(o.KeptSecret)}, logo: openLogo(filepath.Join(filepath.Dir(*statePath), "logo.png")),
 		info: func() map[string]any {
 			port := (*listen)[strings.LastIndex(*listen, ":")+1:]
 			return map[string]any{"port": port, "raw9100": *o.Raw9100,

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.5.0
+- Kept label webhook (`/api/kept`), signed with a shared secret
+- Bin label layout with optional ringed logo
+- Cascadia Mono font (SIL Open Font License)
+
 ## 1.4.0
 Adapted from ha-jadens-label 1.3.3 by Jannik44.
 

@@ -1,6 +1,7 @@
 package main
 
 import (
+	_ "embed"
 	"fmt"
 	"image"
 	"image/draw"
@@ -12,8 +13,6 @@ import (
 	"github.com/makiuchi-d/gozxing/oned"
 	"github.com/makiuchi-d/gozxing/qrcode"
 	"golang.org/x/image/font"
-	"golang.org/x/image/font/gofont/gobold"
-	"golang.org/x/image/font/gofont/goregular"
 	"golang.org/x/image/font/opentype"
 	"golang.org/x/image/math/fixed"
 )
@@ -30,6 +29,12 @@ import (
 //
 // Alles wird in Go gerastert; Codes bekommen ganzzahlige Module wie beim PDF-Druck.
 
+//go:embed fonts/CascadiaMono-Regular.ttf
+var cascadiaRegular []byte
+
+//go:embed fonts/CascadiaMono-Bold.ttf
+var cascadiaBold []byte
+
 var (
 	fontOnce          sync.Once
 	fontReg, fontBold *opentype.Font
@@ -38,8 +43,8 @@ var (
 
 func loadFonts() error {
 	fontOnce.Do(func() {
-		if fontReg, errFontParse = opentype.Parse(goregular.TTF); errFontParse == nil {
-			fontBold, errFontParse = opentype.Parse(gobold.TTF)
+		if fontReg, errFontParse = opentype.Parse(cascadiaRegular); errFontParse == nil {
+			fontBold, errFontParse = opentype.Parse(cascadiaBold)
 		}
 	})
 	return errFontParse

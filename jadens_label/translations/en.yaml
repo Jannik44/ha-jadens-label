@@ -51,6 +51,9 @@ configuration:
     name: Announce on the network (mDNS/Bonjour)
   printer_name:
     name: Printer name
+  kept_secret:
+    name: Kept webhook secret
+    description: The same secret you enter in Kept under Label webhook. Kept printing is off while this is empty
   keep_connected:
     name: Keep Bluetooth connection open
     description: Recommended. Keeps one connection open. The printer's phone app can't connect while this runs

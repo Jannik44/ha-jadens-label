@@ -19,6 +19,14 @@ Only one app or phone can be connected to the printer at a time.
 
 Printers that support IPP/AirPrint can also use `ipp://<home-assistant>:631/ipp/print`.
 
+## Kept
+1. Configuration: set **Kept webhook secret**, save, restart.
+2. In Kept, an instance admin turns on **Admin → Settings → Allow private addresses**.
+3. **Location settings → Label webhook**: address `http://<home-assistant-ip>:8099/api/kept`, header name empty, same secret.
+4. Tap **Test webhook**. It prints a sample label.
+
+Add a logo on the app's web page. It is stored on the device only.
+
 ## Troubleshooting
 - Black, striped labels: set `compression` to `none`.
 - Printing drifts between labels: tap **Calibrate**.

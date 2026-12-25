@@ -31,6 +31,8 @@ type Server struct {
 	buttons  func(key string) error
 	info     func() map[string]any
 	set      func(key, value string)
+	kept     *keptReceiver
+	logo     *logoStore
 }
 
 func (s *Server) routes() http.Handler {
@@ -59,6 +61,9 @@ func (s *Server) routes() http.Handler {
 		s.set("size", id)
 		writeJSON(w, map[string]any{"ok": true})
 	})
+	mux.HandleFunc("POST /api/kept", s.handleKept)
+	mux.HandleFunc("POST /api/logo", s.handleLogo)
+	mux.HandleFunc("DELETE /api/logo", s.handleLogo)
 	return logRequests(mux)
 }
 
@@ -98,6 +103,7 @@ func (s *Server) handleStatus(w http.ResponseWriter, r *http.Request) {
 		"profiles": profs,
 		"rasters":  rasters,
 		"sizes":    labelSizes,
+		"logo":     s.logo.get() != nil,
 		"info":     s.info(),
 	})
 }
